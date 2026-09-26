@@ -39,3 +39,13 @@ Recorded architectural and product choices for Swify.
 **Rationale:** Enables parallel development, clearer testing, and swapping models or overlay engines without cross-contamination. Aligns with modular repo layout (`shared/` contracts, isolated `apps/desktop` overlay vs backend AI).
 
 **Status:** Accepted (initial MVP)
+
+---
+
+## Orchestrator separate from product
+
+**Decision:** The **`orchestrator/`** package is **development tooling** for building Swify, not part of the shipped application.
+
+**Rationale:** Keeps LangGraph-based automation, repo mutation, and agent loops out of desktop/backend runtime paths. Reduces coupling and avoids shipping build-time AI to end users.
+
+**Status:** Accepted (initial MVP)

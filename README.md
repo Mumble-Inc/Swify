@@ -30,6 +30,7 @@ In the full vision, Swify will locate the search box, highlight it, wait for you
 apps/desktop/   # Tauri + React client
 backend/        # FastAPI services
 shared/         # Cross-cutting types and contracts
+orchestrator/   # AI build orchestrator (dev tooling; not product runtime)
 docs/           # Status, architecture, decisions
 ```
 
