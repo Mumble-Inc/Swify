@@ -15,6 +15,9 @@ class WsClientMessageType(StrEnum):
     SCREEN_READY = "screen_ready"
     OVERLAY_READY = "overlay_ready"
     VERIFICATION_REQUEST = "verification_request"
+    VOICE_RECORDING_STARTED = "voice_recording_started"
+    VOICE_RECORDING_STOPPED = "voice_recording_stopped"
+    VOICE_TRANSCRIPT = "voice_transcript"
 
 
 class WsServerMessageType(StrEnum):
@@ -30,6 +33,10 @@ class WsServerMessageType(StrEnum):
     SCREEN_READY = "screen_ready"
     OVERLAY_READY = "overlay_ready"
     ERROR = "error"
+    VOICE_RECORDING_STARTED = "voice_recording_started"
+    VOICE_RECORDING_STOPPED = "voice_recording_stopped"
+    VOICE_TRANSCRIPT_RECEIVED = "voice_transcript_received"
+    VOICE_TASK_CREATED = "voice_task_created"
 
 
 class WsEnvelope(BaseModel):

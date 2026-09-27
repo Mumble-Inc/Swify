@@ -1,38 +1,104 @@
-# Swify AI build orchestrator
+# Swify Agent Control Center
 
-Development tooling that will automate **building Swify itself**: planning work, delegating implementation, running tests, reviewing diffs, and iterating against this repository.
+Local **multi-agent control plane** for Swify backend/AI work. Swify decomposes a high-level goal into missions, creates **isolated Git worktrees**, and runs **real Cursor Agent CLI** sessions with **ECC-aligned prompts** (skills/agents in-repo when `.cursor/` is installed).
 
 This package is **not** part of the Swify product runtime. It does not ship to end users and must not be imported by `frontend`, `backend`, or `shared`. The orchestrator reads and modifies the repo as an external operator.
 
-## Planned capabilities
+## Architecture
 
-Using **LangGraph** (future), the orchestrator will coordinate a loop such as:
+```text
+Goal
+  → mission decomposition (control/planner.py)
+  → dependency graph (control/deps.py)
+  → git worktree per mission (worktrees/manager.py)
+  → Cursor Agent CLI harness (harness/cursor_agent.py)
+  → path policy + pytest verification (control/policy.py, mission_runner.py)
+  → integration summary
+```
 
-1. **Plan** — break a goal into tasks aligned with repo layout and docs
-2. **Delegate** — assign implementation steps to specialized agents
-3. **Execute** — apply changes via controlled tools (filesystem, git, test runners)
-4. **Verify** — run tests and checks
-5. **Review** — inspect diffs for scope, safety, and conventions
-6. **Iterate** — retry or refine until acceptance criteria are met
+**Swify is the control plane.** ECC + Cursor are the coding engine.
 
-## Directory layout
+## Migration map (v1 → v2)
 
-| Path | Purpose |
-|------|---------|
-| `agents/` | Agent definitions, prompts, and roles (planner, implementer, reviewer, etc.) |
-| `tools/` | Tool interfaces the graph can call (repo, shell, test, lint—bounded and auditable) |
-| `graph/` | LangGraph workflow definition, nodes, edges, and compilation entrypoints |
-| `state/` | Shared graph state schemas and reducers (task queue, context, run metadata) |
+| Action | Items |
+|--------|--------|
+| **KEEP** | `config.py`, `events.py`, `tools/path_policy.py`, `agents/scope.py`, `agents/repo_context.py`, `ui/runtime_config.py`, `llm/` (optional future planner LLM) |
+| **REWORK** | `ui/server.py`, `ui/cli.py`, `web/`, `cli.py` |
+| **REPLACE** | Single-run LangGraph UI (`ui/run_manager`, old dashboard) → `control/*` |
+| **DELETE** | Embedded terminal UI, old run manager, legacy UI API tests |
+| **LEGACY (unused primary)** | `graph/`, `runner.py` — retained temporarily; not used by control center |
 
-## Isolation rules
+## Path policy
 
-- No imports from Swify application packages into product code paths.
-- Orchestrator may depend on the monorepo root as its **workspace target**, not as a library.
-- Secrets and API keys stay in environment configuration; never commit them.
-- Add dependencies only when implementation starts; keep the graph testable in isolation.
+Writable: `backend/`, `shared/`, `docs/`
 
-## Status
+Protected: `apps/`, `apps/desktop/`, `orchestrator/`, `.git/`, `.env*`, repository-root files
 
-**Scaffold only.** No LangGraph graph, agents, tools, or dependencies are implemented yet.
+Enforced in `control/policy.py` after each mission (git diff), not only via prompts.
 
-When implementation begins, prefer a dedicated `pyproject.toml` in this directory and document setup here.
+## Setup
+
+```bash
+cd orchestrator
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+```
+
+Install **Cursor Agent CLI** (`agent` on PATH, or set `SWIFY_CURSOR_AGENT_BIN`). Authenticate:
+
+```bash
+agent login
+```
+
+Optional: install ECC into the Swify repo for Cursor:
+
+```bash
+npx ecc-universal@2.2.2 install --profile minimal --target cursor
+```
+
+Build UI:
+
+```bash
+cd web && npm install && npm run build
+```
+
+## Start control center
+
+```bash
+swify-orchestrator ui
+# http://127.0.0.1:4173
+```
+
+## Settings
+
+- **Model** — shared by all agents (Cursor `--model`)
+- **Max concurrent agents** — default 3
+- Secrets stay in process memory / Cursor login — never written to `data/control_runs.json`
+
+## Worktrees
+
+```text
+.worktrees/<run-id>/<mission-id>/
+```
+
+Branches: `swify/<run-id>/<mission-id>`
+
+## Smoke test (real harness)
+
+1. Start UI server.
+2. Use default milestone goal (session state endpoint + tests).
+3. Confirm two missions appear and enter `RUNNING` (requires `agent login`).
+4. Inspect mission logs via **Open agent** → Live output.
+
+```bash
+curl -s http://127.0.0.1:4173/api/health
+```
+
+## Tests
+
+```bash
+pytest
+```
+
+Harness integration tests mock `run_cursor_agent_async`. Real agent smoke is manual (see above).

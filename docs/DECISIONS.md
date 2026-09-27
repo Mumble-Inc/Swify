@@ -32,6 +32,16 @@ Recorded architectural and product choices for Swify.
 
 ---
 
+## Orchestrator v2: control plane + ECC/Cursor harness
+
+**Decision:** Replace the single-run LangGraph local dashboard with a **multi-agent control center**. Swify owns decomposition, worktrees, dependencies, policy, and monitoring; **ECC + Cursor Agent CLI** own implementation workflows.
+
+**Rationale:** Parallel missions need isolated worktrees and real harness sessions, not one in-process planner/implementer graph.
+
+**Status:** Accepted (orchestrator v2)
+
+---
+
 ## Separate reasoning and rendering
 
 **Decision:** **AI reasoning** and **visual rendering** must remain **separate**.

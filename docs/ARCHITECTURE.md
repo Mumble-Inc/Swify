@@ -38,6 +38,10 @@ Optional **voice** input and output allow hands-busy or accessibility-friendly t
 
 **Python + FastAPI** (`backend/`) hosts session management, task/step state, structured guidance, verification, and **WebSocket** events for the desktop client.
 
+## Orchestrator control plane (development)
+
+`orchestrator/` provides a **local Agent Control Center** (FastAPI + React) that is separate from the product runtime. It decomposes goals into parallel **missions**, each in its own **Git worktree**, executed by the **Cursor Agent CLI** with **ECC**-aligned prompts. Swify enforces path policy and verification; ECC/Cursor provide coding workflows. See `orchestrator/README.md`.
+
 | Concern | Location |
 |---------|----------|
 | REST (`/api/v1/...`) | Sessions, tasks, events, verify, advance |

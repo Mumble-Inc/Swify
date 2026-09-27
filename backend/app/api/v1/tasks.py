@@ -2,18 +2,23 @@ from fastapi import APIRouter, Depends
 
 from app.deps import get_task_service
 from app.schemas.common import TaskState, VerificationResult
-from app.schemas.requests import CreateTaskRequest, IngestEventRequest, VerifyTaskRequest
+from app.schemas.requests import (
+    CreateTaskRequest,
+    IngestEventRequest,
+    ScreenObservationRequest,
+    VerifyTaskRequest,
+)
 from app.services.task_service import TaskService
 
 router = APIRouter()
 
 
 @router.post("", response_model=TaskState, status_code=201)
-def create_task(
+async def create_task(
     body: CreateTaskRequest,
     service: TaskService = Depends(get_task_service),
 ) -> TaskState:
-    return service.create_task(body.session_id, body.goal)
+    return await service.create_task_from_user_request(body.session_id, body.goal)
 
 
 @router.get("/{task_id}", response_model=TaskState)
@@ -56,3 +61,12 @@ async def advance_task(
     service: TaskService = Depends(get_task_service),
 ) -> TaskState:
     return await service.advance_task(task_id)
+
+
+@router.post("/{task_id}/screen", response_model=TaskState)
+async def observe_screen(
+    task_id: str,
+    body: ScreenObservationRequest,
+    service: TaskService = Depends(get_task_service),
+) -> TaskState:
+    return await service.observe_screen(task_id, body.screen)

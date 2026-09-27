@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
-from app.ai.protocols import GuidanceGenerator, TaskPlanner, Verifier
+from app.ai.router import AIBundle, bundle_for_goal
+from app.ai.tutor.service import normalize_tutoring_request
 from app.ai.stubs import new_id
+from app.ai.verification_context import enrich_verification_request
 from app.core.errors import bad_request, not_found
 from app.schemas.common import (
+    GuidanceInstruction,
+    ScreenCaptureMeta,
     StepStatus,
     Task,
     TaskState,
@@ -34,31 +36,49 @@ class TaskService:
         self,
         store: SqliteStore,
         ws: ConnectionManager,
-        planner: TaskPlanner,
-        guidance: GuidanceGenerator,
-        verifier: Verifier,
     ) -> None:
         self._store = store
         self._ws = ws
-        self._planner = planner
-        self._guidance = guidance
-        self._verifier = verifier
 
-    def create_task(self, session_id: str, goal: str) -> TaskState:
+    @staticmethod
+    def _bundle(goal: str) -> AIBundle:
+        return bundle_for_goal(goal)
+
+    def create_task(
+        self,
+        session_id: str,
+        goal: str,
+        *,
+        tutor_response: str | None = None,
+    ) -> TaskState:
         if not self._store.get_session(session_id):
             raise not_found("Session", session_id)
         task_id = new_id("task")
         task = Task(id=task_id, session_id=session_id, goal=goal, status=TaskStatus.CREATED)
+        bundle = self._bundle(goal)
         state = TaskState(
             task_id=task_id,
             session_id=session_id,
             goal=goal,
             status=TaskStatus.CREATED,
+            scenario_id=bundle.scenario_id,
             steps=[],
+            tutor_response=tutor_response,
             updated_at=utc_now(),
         )
         self._store.save_task(task, state)
         return state
+
+    async def create_task_from_user_request(self, session_id: str, user_request: str) -> TaskState:
+        turn = await normalize_tutoring_request(user_request)
+        if not turn.ready_for_task:
+            raise bad_request(turn.response)
+        tutor_response = turn.response.strip() or None
+        return self.create_task(
+            session_id,
+            turn.goal or user_request.strip(),
+            tutor_response=tutor_response,
+        )
 
     def get_task_state(self, task_id: str) -> TaskState:
         row = self._store.get_task(task_id)
@@ -75,14 +95,26 @@ class TaskService:
         if state.status not in {TaskStatus.CREATED, TaskStatus.RUNNING}:
             raise bad_request(f"Task cannot be started from status {state.status}")
 
-        steps = await self._planner.plan_steps(state.goal)
+        steps = await self._bundle(state.goal).planner.plan_steps(state.goal)
         if not steps:
             raise bad_request("Planner returned no steps")
 
+        bundle = self._bundle(state.goal)
+        state.scenario_id = bundle.scenario_id
         state.steps = steps
         state.status = TaskStatus.RUNNING
         state.updated_at = utc_now()
         await self._activate_step(task, state, steps[0].id)
+        return state
+
+    async def observe_screen(self, task_id: str, screen: ScreenCaptureMeta) -> TaskState:
+        row = self._store.get_task(task_id)
+        if not row:
+            raise not_found("Task", task_id)
+        task, state = row
+        state.screen = screen
+        state.updated_at = utc_now()
+        self._persist(task, state)
         return state
 
     async def ingest_event(self, task_id: str, event: UserActionEvent) -> TaskState:
@@ -129,7 +161,18 @@ class TaskService:
             ),
         )
 
-        result = await self._verifier.verify(request, understanding=None)
+        ai = self._bundle(state.goal)
+        understanding = await ai.screen.analyze_frame(
+            self._frame_ref(state),
+            self._analysis_context(state, request.step_id, "verify"),
+        )
+        enriched = enrich_verification_request(
+            request,
+            store=self._store,
+            task_id=task_id,
+            goal=state.goal,
+        )
+        result = await ai.verifier.verify(enriched, understanding=understanding)
         await self._ws.broadcast(
             state.session_id,
             server_message(
@@ -142,6 +185,8 @@ class TaskService:
 
         if result.status.value == "passed":
             step.status = StepStatus.COMPLETED
+            # Step done; client should call /advance. Avoid leaving task stuck in verifying.
+            state.status = TaskStatus.RUNNING
             await self._ws.broadcast(
                 state.session_id,
                 server_message(
@@ -149,6 +194,24 @@ class TaskService:
                     session_id=state.session_id,
                     task_id=task_id,
                     payload={"step_id": step.id},
+                ),
+            )
+        else:
+            step.status = StepStatus.ACTIVE
+            state.status = TaskStatus.WAITING_FOR_USER
+            guidance = await self._build_guidance(ai, state, step)
+            step.guidance = guidance
+            await self._ws.broadcast(
+                state.session_id,
+                server_message(
+                    WsServerMessageType.GUIDE,
+                    session_id=state.session_id,
+                    task_id=task_id,
+                    payload={
+                        **guide_payload(guidance),
+                        "retry": True,
+                        "verification_message": result.message,
+                    },
                 ),
             )
         state.updated_at = utc_now()
@@ -208,7 +271,8 @@ class TaskService:
         state.status = TaskStatus.WAITING_FOR_USER
         state.updated_at = utc_now()
 
-        guidance = await self._guidance.generate_guidance(step, understanding=None)
+        ai = self._bundle(state.goal)
+        guidance = await self._build_guidance(ai, state, step)
         step.guidance = guidance
         task.status = state.status
         self._persist(task, state)
@@ -240,6 +304,44 @@ class TaskService:
                 payload={"step_id": step_id},
             ),
         )
+
+    @staticmethod
+    def _frame_ref(state: TaskState) -> str:
+        if state.screen and state.screen.frame_ref:
+            return state.screen.frame_ref
+        return ""
+
+    @staticmethod
+    def _analysis_context(state: TaskState, step_id: str, phase: str) -> dict:
+        context: dict = {
+            "goal": state.goal,
+            "step_id": step_id,
+            "phase": phase,
+            "scenario_id": state.scenario_id,
+        }
+        if state.screen:
+            context["display_width"] = state.screen.display_width
+            context["display_height"] = state.screen.display_height
+            context["scale_factor"] = state.screen.scale_factor
+            context["coordinate_space"] = state.screen.coordinate_space
+        step = TaskService._step(state, step_id)
+        if step:
+            context["step_title"] = step.title
+            context["step_description"] = step.description
+        return context
+
+    async def _build_guidance(
+        self,
+        ai: AIBundle,
+        state: TaskState,
+        step: TaskStep,
+    ) -> GuidanceInstruction:
+        understanding = await ai.screen.analyze_frame(
+            self._frame_ref(state),
+            self._analysis_context(state, step.id, "guide"),
+        )
+        grounded = await ai.grounding.ground_target(step, understanding)
+        return await ai.guidance.generate_guidance(step, understanding, grounded)
 
     def _persist(self, task: Task, state: TaskState) -> None:
         task.status = state.status

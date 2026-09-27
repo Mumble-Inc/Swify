@@ -4,7 +4,7 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.schemas.common import UserActionEvent, VerificationRequest
+from app.schemas.common import ScreenCaptureMeta, UserActionEvent, VerificationRequest
 
 
 class CreateSessionRequest(BaseModel):
@@ -22,3 +22,17 @@ class IngestEventRequest(BaseModel):
 
 class VerifyTaskRequest(BaseModel):
     verification: VerificationRequest
+
+
+class ScreenObservationRequest(BaseModel):
+    screen: ScreenCaptureMeta
+
+
+class VoiceRecordingRequest(BaseModel):
+    recording: bool = True
+
+
+class VoiceTranscriptRequest(BaseModel):
+    transcript: str = Field(min_length=1, max_length=2000)
+    is_final: bool = True
+    auto_start: bool = False
