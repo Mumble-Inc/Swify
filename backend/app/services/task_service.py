@@ -7,6 +7,8 @@ from app.ai.stubs import new_id
 from app.ai.verification_context import enrich_verification_request
 from app.core.errors import bad_request, not_found
 from app.schemas.common import (
+    GuidanceInstruction,
+    ScreenCaptureMeta,
     StepStatus,
     Task,
     TaskState,
@@ -46,11 +48,13 @@ class TaskService:
             raise not_found("Session", session_id)
         task_id = new_id("task")
         task = Task(id=task_id, session_id=session_id, goal=goal, status=TaskStatus.CREATED)
+        bundle = self._bundle(goal)
         state = TaskState(
             task_id=task_id,
             session_id=session_id,
             goal=goal,
             status=TaskStatus.CREATED,
+            scenario_id=bundle.scenario_id,
             steps=[],
             updated_at=utc_now(),
         )
@@ -76,10 +80,22 @@ class TaskService:
         if not steps:
             raise bad_request("Planner returned no steps")
 
+        bundle = self._bundle(state.goal)
+        state.scenario_id = bundle.scenario_id
         state.steps = steps
         state.status = TaskStatus.RUNNING
         state.updated_at = utc_now()
         await self._activate_step(task, state, steps[0].id)
+        return state
+
+    async def observe_screen(self, task_id: str, screen: ScreenCaptureMeta) -> TaskState:
+        row = self._store.get_task(task_id)
+        if not row:
+            raise not_found("Task", task_id)
+        task, state = row
+        state.screen = screen
+        state.updated_at = utc_now()
+        self._persist(task, state)
         return state
 
     async def ingest_event(self, task_id: str, event: UserActionEvent) -> TaskState:
@@ -128,12 +144,8 @@ class TaskService:
 
         ai = self._bundle(state.goal)
         understanding = await ai.screen.analyze_frame(
-            "",
-            {
-                "goal": state.goal,
-                "step_id": request.step_id,
-                "phase": "verify",
-            },
+            self._frame_ref(state),
+            self._analysis_context(state, request.step_id, "verify"),
         )
         enriched = enrich_verification_request(
             request,
@@ -154,6 +166,8 @@ class TaskService:
 
         if result.status.value == "passed":
             step.status = StepStatus.COMPLETED
+            # Step done; client should call /advance. Avoid leaving task stuck in verifying.
+            state.status = TaskStatus.RUNNING
             await self._ws.broadcast(
                 state.session_id,
                 server_message(
@@ -166,6 +180,21 @@ class TaskService:
         else:
             step.status = StepStatus.ACTIVE
             state.status = TaskStatus.WAITING_FOR_USER
+            guidance = await self._build_guidance(ai, state, step)
+            step.guidance = guidance
+            await self._ws.broadcast(
+                state.session_id,
+                server_message(
+                    WsServerMessageType.GUIDE,
+                    session_id=state.session_id,
+                    task_id=task_id,
+                    payload={
+                        **guide_payload(guidance),
+                        "retry": True,
+                        "verification_message": result.message,
+                    },
+                ),
+            )
         state.updated_at = utc_now()
         self._persist(task, state)
         return result
@@ -224,11 +253,7 @@ class TaskService:
         state.updated_at = utc_now()
 
         ai = self._bundle(state.goal)
-        understanding = await ai.screen.analyze_frame(
-            "",
-            {"goal": state.goal, "step_id": step_id, "phase": "guide"},
-        )
-        guidance = await ai.guidance.generate_guidance(step, understanding=understanding)
+        guidance = await self._build_guidance(ai, state, step)
         step.guidance = guidance
         task.status = state.status
         self._persist(task, state)
@@ -260,6 +285,40 @@ class TaskService:
                 payload={"step_id": step_id},
             ),
         )
+
+    @staticmethod
+    def _frame_ref(state: TaskState) -> str:
+        if state.screen and state.screen.frame_ref:
+            return state.screen.frame_ref
+        return ""
+
+    @staticmethod
+    def _analysis_context(state: TaskState, step_id: str, phase: str) -> dict:
+        context: dict = {
+            "goal": state.goal,
+            "step_id": step_id,
+            "phase": phase,
+            "scenario_id": state.scenario_id,
+        }
+        if state.screen:
+            context["display_width"] = state.screen.display_width
+            context["display_height"] = state.screen.display_height
+            context["scale_factor"] = state.screen.scale_factor
+            context["coordinate_space"] = state.screen.coordinate_space
+        return context
+
+    async def _build_guidance(
+        self,
+        ai: AIBundle,
+        state: TaskState,
+        step: TaskStep,
+    ) -> GuidanceInstruction:
+        understanding = await ai.screen.analyze_frame(
+            self._frame_ref(state),
+            self._analysis_context(state, step.id, "guide"),
+        )
+        grounded = await ai.grounding.ground_target(step, understanding)
+        return await ai.guidance.generate_guidance(step, understanding, grounded)
 
     def _persist(self, task: Task, state: TaskState) -> None:
         task.status = state.status
