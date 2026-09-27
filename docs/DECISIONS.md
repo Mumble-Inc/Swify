@@ -49,3 +49,55 @@ Recorded architectural and product choices for Swify.
 **Rationale:** Keeps LangGraph-based automation, repo mutation, and agent loops out of desktop/backend runtime paths. Reduces coupling and avoids shipping build-time AI to end users.
 
 **Status:** Accepted (initial MVP)
+
+---
+
+## Build orchestrator v1 graph
+
+**Decision:** The build orchestrator uses a **minimal LangGraph** with one generic worker (plan / implement / review prompts), **Pydantic** state models, and explicit **verify → review → retry** routing.
+
+**Rationale:** Delivers an end-to-end dev loop without multiple specialized agents or heavy frameworks. Graph nodes stay free of provider-specific logic.
+
+**Status:** Accepted (orchestrator v1)
+
+---
+
+## LLM provider abstraction (orchestrator)
+
+**Decision:** Orchestrator LLM access goes through **`LLMProvider`** with **`StubLLMProvider`** (tests/dry runs) and **`OllamaProvider`** (local v1). No provider is hardcoded in graph nodes.
+
+**Rationale:** Matches local-AI-first product direction; keeps CI cheap and allows swapping providers later.
+
+**Status:** Accepted (orchestrator v1)
+
+---
+
+## Structured file edits and optional verification
+
+**Decision:** Implementation changes use **`{path, content}`** edits validated by the workspace sandbox. Verification commands are **opt-in**; when none are configured, verify reports **skipped** rather than success.
+
+**Rationale:** Safe, auditable repo mutations; avoids fake “green” tests during early development.
+
+**Status:** Accepted (orchestrator v1)
+
+---
+
+## Backend API v1 (tutoring loop)
+
+**Decision:** Ship a **FastAPI** backend with versioned REST (`/api/v1`) and **WebSocket** (`/ws/{session_id}`), structured Pydantic contracts, and **stub** AI components behind protocols.
+
+**Rationale:** Lets frontend and backend workstreams integrate on stable messages (`guide`, `TaskState`, `verification_result`) without coupling to model vendors. SQLite is sufficient for MVP persistence.
+
+**Details:** `backend/README.md`, `docs/ARCHITECTURE.md` (backend section).
+
+**Status:** Accepted (backend MVP, branch `backend/Sai`)
+
+---
+
+## Parallel workstreams (frontend / backend)
+
+**Decision:** **Frontend** owns `apps/desktop/` (Tauri/React/overlay). **Backend** owns `backend/` and API contracts documented in `shared/README.md`.
+
+**Rationale:** Independent development per `AGENTS.md`; orchestrator remains dev-only and must not implement product features.
+
+**Status:** Accepted

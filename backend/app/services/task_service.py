@@ -1,0 +1,266 @@
+"""Task lifecycle orchestration (API-facing, AI-agnostic)."""
+
+from __future__ import annotations
+
+from datetime import datetime, timezone
+
+from app.ai.protocols import GuidanceGenerator, TaskPlanner, Verifier
+from app.ai.stubs import new_id
+from app.core.errors import bad_request, not_found
+from app.schemas.common import (
+    StepStatus,
+    Task,
+    TaskState,
+    TaskStatus,
+    TaskStep,
+    UserActionEvent,
+    VerificationRequest,
+    VerificationResult,
+    utc_now,
+)
+from app.schemas.ws import (
+    WsServerMessageType,
+    guide_payload,
+    server_message,
+    task_state_payload,
+    verification_payload,
+)
+from app.storage.sqlite import SqliteStore
+from app.ws.manager import ConnectionManager
+
+
+class TaskService:
+    def __init__(
+        self,
+        store: SqliteStore,
+        ws: ConnectionManager,
+        planner: TaskPlanner,
+        guidance: GuidanceGenerator,
+        verifier: Verifier,
+    ) -> None:
+        self._store = store
+        self._ws = ws
+        self._planner = planner
+        self._guidance = guidance
+        self._verifier = verifier
+
+    def create_task(self, session_id: str, goal: str) -> TaskState:
+        if not self._store.get_session(session_id):
+            raise not_found("Session", session_id)
+        task_id = new_id("task")
+        task = Task(id=task_id, session_id=session_id, goal=goal, status=TaskStatus.CREATED)
+        state = TaskState(
+            task_id=task_id,
+            session_id=session_id,
+            goal=goal,
+            status=TaskStatus.CREATED,
+            steps=[],
+            updated_at=utc_now(),
+        )
+        self._store.save_task(task, state)
+        return state
+
+    def get_task_state(self, task_id: str) -> TaskState:
+        row = self._store.get_task(task_id)
+        if not row:
+            raise not_found("Task", task_id)
+        _, state = row
+        return state
+
+    async def start_task(self, task_id: str) -> TaskState:
+        row = self._store.get_task(task_id)
+        if not row:
+            raise not_found("Task", task_id)
+        task, state = row
+        if state.status not in {TaskStatus.CREATED, TaskStatus.RUNNING}:
+            raise bad_request(f"Task cannot be started from status {state.status}")
+
+        steps = await self._planner.plan_steps(state.goal)
+        if not steps:
+            raise bad_request("Planner returned no steps")
+
+        state.steps = steps
+        state.status = TaskStatus.RUNNING
+        state.updated_at = utc_now()
+        await self._activate_step(task, state, steps[0].id)
+        return state
+
+    async def ingest_event(self, task_id: str, event: UserActionEvent) -> TaskState:
+        row = self._store.get_task(task_id)
+        if not row:
+            raise not_found("Task", task_id)
+        task, state = row
+        self._store.append_event(task_id, event)
+        if state.status == TaskStatus.WAITING_FOR_USER:
+            state.status = TaskStatus.RUNNING
+            state.updated_at = utc_now()
+            self._persist(task, state)
+            await self._ws.broadcast(
+                state.session_id,
+                server_message(
+                    WsServerMessageType.WAITING_FOR_USER,
+                    session_id=state.session_id,
+                    task_id=task_id,
+                    payload={"received": True, "event_type": event.type.value},
+                ),
+            )
+        return state
+
+    async def verify_task(self, task_id: str, request: VerificationRequest) -> VerificationResult:
+        row = self._store.get_task(task_id)
+        if not row:
+            raise not_found("Task", task_id)
+        task, state = row
+        step = self._step(state, request.step_id)
+        if not step:
+            raise bad_request(f"Unknown step_id: {request.step_id}")
+
+        state.status = TaskStatus.VERIFYING
+        step.status = StepStatus.VERIFYING
+        state.updated_at = utc_now()
+        self._persist(task, state)
+        await self._ws.broadcast(
+            state.session_id,
+            server_message(
+                WsServerMessageType.VERIFICATION_STARTED,
+                session_id=state.session_id,
+                task_id=task_id,
+                payload={"step_id": request.step_id},
+            ),
+        )
+
+        result = await self._verifier.verify(request, understanding=None)
+        await self._ws.broadcast(
+            state.session_id,
+            server_message(
+                WsServerMessageType.VERIFICATION_RESULT,
+                session_id=state.session_id,
+                task_id=task_id,
+                payload=verification_payload(result),
+            ),
+        )
+
+        if result.status.value == "passed":
+            step.status = StepStatus.COMPLETED
+            await self._ws.broadcast(
+                state.session_id,
+                server_message(
+                    WsServerMessageType.STEP_COMPLETED,
+                    session_id=state.session_id,
+                    task_id=task_id,
+                    payload={"step_id": step.id},
+                ),
+            )
+        state.updated_at = utc_now()
+        self._persist(task, state)
+        return result
+
+    async def advance_task(self, task_id: str) -> TaskState:
+        row = self._store.get_task(task_id)
+        if not row:
+            raise not_found("Task", task_id)
+        task, state = row
+        current = self._current_step(state)
+        if not current:
+            raise bad_request("No active step to advance from")
+
+        if current.status != StepStatus.COMPLETED:
+            raise bad_request("Current step must be verified before advancing")
+
+        next_step = self._next_step(state, current)
+        if not next_step:
+            state.status = TaskStatus.COMPLETED
+            state.current_step_id = None
+            state.updated_at = utc_now()
+            self._persist(task, state)
+            await self._ws.broadcast(
+                state.session_id,
+                server_message(
+                    WsServerMessageType.TASK_COMPLETED,
+                    session_id=state.session_id,
+                    task_id=task_id,
+                    payload=task_state_payload(state),
+                ),
+            )
+            return state
+
+        await self._ws.broadcast(
+            state.session_id,
+            server_message(
+                WsServerMessageType.NEXT_STEP,
+                session_id=state.session_id,
+                task_id=task_id,
+                payload={"step_id": next_step.id},
+            ),
+        )
+        await self._activate_step(task, state, next_step.id)
+        return state
+
+    async def _activate_step(self, task: Task, state: TaskState, step_id: str) -> None:
+        step = self._step(state, step_id)
+        if not step:
+            raise bad_request(f"Unknown step_id: {step_id}")
+        for s in state.steps:
+            if s.id != step_id and s.status == StepStatus.ACTIVE:
+                s.status = StepStatus.PENDING
+        step.status = StepStatus.ACTIVE
+        state.current_step_id = step_id
+        state.status = TaskStatus.WAITING_FOR_USER
+        state.updated_at = utc_now()
+
+        guidance = await self._guidance.generate_guidance(step, understanding=None)
+        step.guidance = guidance
+        task.status = state.status
+        self._persist(task, state)
+
+        await self._ws.broadcast(
+            state.session_id,
+            server_message(
+                WsServerMessageType.TASK_STARTED,
+                session_id=state.session_id,
+                task_id=task.id,
+                payload=task_state_payload(state),
+            ),
+        )
+        await self._ws.broadcast(
+            state.session_id,
+            server_message(
+                WsServerMessageType.GUIDE,
+                session_id=state.session_id,
+                task_id=task.id,
+                payload=guide_payload(guidance),
+            ),
+        )
+        await self._ws.broadcast(
+            state.session_id,
+            server_message(
+                WsServerMessageType.WAITING_FOR_USER,
+                session_id=state.session_id,
+                task_id=task.id,
+                payload={"step_id": step_id},
+            ),
+        )
+
+    def _persist(self, task: Task, state: TaskState) -> None:
+        task.status = state.status
+        self._store.save_task(task, state)
+
+    @staticmethod
+    def _step(state: TaskState, step_id: str) -> TaskStep | None:
+        for step in state.steps:
+            if step.id == step_id:
+                return step
+        return None
+
+    @staticmethod
+    def _current_step(state: TaskState) -> TaskStep | None:
+        if not state.current_step_id:
+            return None
+        return TaskService._step(state, state.current_step_id)
+
+    @staticmethod
+    def _next_step(state: TaskState, current: TaskStep) -> TaskStep | None:
+        for step in sorted(state.steps, key=lambda s: s.index):
+            if step.index > current.index and step.status != StepStatus.COMPLETED:
+                return step
+        return None

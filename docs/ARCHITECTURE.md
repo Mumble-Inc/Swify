@@ -36,7 +36,25 @@ Optional **voice** input and output allow hands-busy or accessibility-friendly t
 
 ## Backend / API
 
-**Python + FastAPI** hosts session management, orchestration endpoints, and WebSocket channels for real-time updates between desktop and services. Long-running or model-heavy work can live here while keeping latency-sensitive overlay updates on the client where appropriate. APIs are versioned and avoid leaking secrets; authentication and rate limiting will apply before production use.
+**Python + FastAPI** (`backend/`) hosts session management, task/step state, structured guidance, verification, and **WebSocket** events for the desktop client.
+
+| Concern | Location |
+|---------|----------|
+| REST (`/api/v1/...`) | Sessions, tasks, events, verify, advance |
+| WebSocket (`/ws/{session_id}`) | `guide`, `verification_result`, lifecycle events |
+| Contracts | Pydantic models in `backend/app/schemas/` |
+| AI (future) | `app/ai/protocols.py` — stubs in `app/ai/stubs.py` |
+| Persistence (MVP) | SQLite (`SWIFY_DATABASE_URL`) |
+
+The desktop app renders guidance; the backend owns **meaning** (steps, targets, verification). See `backend/README.md` and `shared/README.md` for the frontend integration boundary.
+
+Authentication, rate limiting, and production deployment are out of scope for the current MVP.
+
+## Frontend / backend boundary
+
+- **Frontend (`apps/desktop/`):** overlay UI, WebSocket client, user action capture, optional screen capture hooks.
+- **Backend (`backend/`):** task loop orchestration, structured `GuidanceInstruction`, verification results.
+- **Not in runtime path:** `orchestrator/` (repo build tooling only).
 
 ## Data flow (high level)
 
