@@ -2,10 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
-
-from app.ai.protocols import GuidanceGenerator, TaskPlanner, Verifier
+from app.ai.router import AIBundle, bundle_for_goal
 from app.ai.stubs import new_id
+from app.ai.verification_context import enrich_verification_request
 from app.core.errors import bad_request, not_found
 from app.schemas.common import (
     StepStatus,
@@ -34,15 +33,13 @@ class TaskService:
         self,
         store: SqliteStore,
         ws: ConnectionManager,
-        planner: TaskPlanner,
-        guidance: GuidanceGenerator,
-        verifier: Verifier,
     ) -> None:
         self._store = store
         self._ws = ws
-        self._planner = planner
-        self._guidance = guidance
-        self._verifier = verifier
+
+    @staticmethod
+    def _bundle(goal: str) -> AIBundle:
+        return bundle_for_goal(goal)
 
     def create_task(self, session_id: str, goal: str) -> TaskState:
         if not self._store.get_session(session_id):
@@ -75,7 +72,7 @@ class TaskService:
         if state.status not in {TaskStatus.CREATED, TaskStatus.RUNNING}:
             raise bad_request(f"Task cannot be started from status {state.status}")
 
-        steps = await self._planner.plan_steps(state.goal)
+        steps = await self._bundle(state.goal).planner.plan_steps(state.goal)
         if not steps:
             raise bad_request("Planner returned no steps")
 
@@ -129,7 +126,22 @@ class TaskService:
             ),
         )
 
-        result = await self._verifier.verify(request, understanding=None)
+        ai = self._bundle(state.goal)
+        understanding = await ai.screen.analyze_frame(
+            "",
+            {
+                "goal": state.goal,
+                "step_id": request.step_id,
+                "phase": "verify",
+            },
+        )
+        enriched = enrich_verification_request(
+            request,
+            store=self._store,
+            task_id=task_id,
+            goal=state.goal,
+        )
+        result = await ai.verifier.verify(enriched, understanding=understanding)
         await self._ws.broadcast(
             state.session_id,
             server_message(
@@ -151,6 +163,9 @@ class TaskService:
                     payload={"step_id": step.id},
                 ),
             )
+        else:
+            step.status = StepStatus.ACTIVE
+            state.status = TaskStatus.WAITING_FOR_USER
         state.updated_at = utc_now()
         self._persist(task, state)
         return result
@@ -208,7 +223,12 @@ class TaskService:
         state.status = TaskStatus.WAITING_FOR_USER
         state.updated_at = utc_now()
 
-        guidance = await self._guidance.generate_guidance(step, understanding=None)
+        ai = self._bundle(state.goal)
+        understanding = await ai.screen.analyze_frame(
+            "",
+            {"goal": state.goal, "step_id": step_id, "phase": "guide"},
+        )
+        guidance = await ai.guidance.generate_guidance(step, understanding=understanding)
         step.guidance = guidance
         task.status = state.status
         self._persist(task, state)

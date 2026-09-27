@@ -2,7 +2,6 @@
 
 from functools import lru_cache
 
-from app.ai.stubs import default_ai_bundle
 from app.config import get_settings
 from app.services.session_service import SessionService
 from app.services.task_service import TaskService
@@ -30,8 +29,7 @@ def get_session_service() -> SessionService:
 
 
 def get_task_service() -> TaskService:
-    screen, planner, guidance, verifier = default_ai_bundle()
-    return TaskService(get_store(), _ws, planner, guidance, verifier)
+    return TaskService(get_store(), _ws)
 
 
 def reset_store_for_tests(database_url: str) -> SqliteStore:

@@ -109,12 +109,10 @@ class StubVerifier:
 
 
 def default_ai_bundle() -> tuple[ScreenUnderstanding, TaskPlanner, GuidanceGenerator, Verifier]:
-    return (
-        StubScreenUnderstanding(),
-        StubTaskPlanner(),
-        StubGuidanceGenerator(),
-        StubVerifier(),
-    )
+    from app.ai.router import default_ai_bundle as compose
+
+    bundle = compose()
+    return bundle.screen, bundle.planner, bundle.guidance, bundle.verifier
 
 
 def new_id(prefix: str) -> str:

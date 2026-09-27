@@ -130,6 +130,22 @@ POST /api/v1/tasks/{task_id}/verify
 { "verification": { "step_id": "step-1", "context": {} } }
 ```
 
+### Server-injected verification context
+
+Clients send only `step_id` and optional `context` fields they control (e.g. `search_submitted`, `simulate_failure` for tests).
+
+Before calling the verifier, the backend **merges** into `verification.context`:
+
+| Field | Source | Purpose |
+|-------|--------|---------|
+| `events` | All persisted `user_action` records for the task | Deterministic verification |
+| `goal` | Task goal string | Scenario routing |
+| `scenario` | Derived from goal (`google_search` when goal contains both “google” and “search”, else `null`) | Selects Google-specific rules |
+
+Do not depend on sending `events` or `goal` from the client; the server overwrites/supplies them on each verify call.
+
+Failed verification sets the current step back to **`active`** and the task to **`waiting_for_user`** so the client can retry.
+
 ## WebSocket
 
 **Connect:** `ws://127.0.0.1:8000/ws/{session_id}` (session must exist via REST).
@@ -211,16 +227,23 @@ Example:
 8. `POST .../advance` after verification passes
 9. Handle `task_completed`
 
-## AI stubs
+## AI layer
 
-| Interface | Module | Status |
-|-----------|--------|--------|
-| `ScreenUnderstanding` | `app/ai/stubs.py` | Stub (not wired into HTTP/WS yet) |
-| `TaskPlanner` | `app/ai/stubs.py` | Stub |
-| `GuidanceGenerator` | `app/ai/stubs.py` | Stub |
-| `Verifier` | `app/ai/stubs.py` | Stub |
+Routing: `app/ai/router.py` → `bundle_for_goal(goal)`.
 
-Replace implementations in `app/deps.py` (`default_ai_bundle`) without changing routes.
+| Goal | Implementations |
+|------|-----------------|
+| Contains **google** and **search** | `app/ai/deterministic/google_search.py` |
+| All other goals | `app/ai/stubs.py` (generic single-step stub) |
+
+Swap or extend routing in `router.py` without changing HTTP/WS routes.
+
+### Google search demo (`Show me how to search Google`)
+
+1. **step-1:** guide → click search box → record `click`/`type` → verify → advance  
+2. **step-2:** guide → submit search (`key` with Enter/Return, or `payload.action=submit_search`) → verify → advance → **task completed**
+
+`TaskService` selects the AI bundle per task **goal**, calls `ScreenUnderstanding` on **guide** and **verify**, and enriches verification context via `app/ai/verification_context.py`.
 
 ## Layout
 
