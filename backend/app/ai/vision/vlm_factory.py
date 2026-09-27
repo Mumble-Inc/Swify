@@ -10,7 +10,7 @@ from app.ai.vision.vlm_protocol import VisionLanguageModel
 from app.config import get_settings
 
 
-def get_vlm_provider() -> VisionLanguageModel | None:
+def get_vlm_provider(*, strict_http_errors: bool = False) -> VisionLanguageModel | None:
     settings = get_settings()
     provider = (settings.vlm_provider or "").strip().lower()
     if not provider:
@@ -24,5 +24,10 @@ def get_vlm_provider() -> VisionLanguageModel | None:
         model = (settings.vlm_model or "").strip()
         if not model:
             return None
-        return OpenRouterVisionLanguageModel(api_key=api_key, model=model)
+        return OpenRouterVisionLanguageModel(
+            api_key=api_key,
+            model=model,
+            strict_http_errors=strict_http_errors,
+            candidate_models=None,
+        )
     return None

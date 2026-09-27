@@ -27,6 +27,58 @@ Optional environment variables (prefix `SWIFY_`):
 | `SWIFY_DATABASE_URL` | `sqlite:///./swify.db` | SQLite database file |
 | `SWIFY_CORS_ORIGINS` | Tauri dev origins | CORS for desktop app |
 | `SWIFY_DEBUG` | `false` | Debug mode |
+| `SWIFY_VLM_PROVIDER` | _(empty)_ | `openrouter` or `mock` for vision screen understanding |
+| `SWIFY_VLM_MODEL` | `qwen/qwen3.8-27b:free` | Primary OpenRouter vision model id (free tier) |
+| `SWIFY_VLM_FREE_FALLBACKS` | _(empty)_ | Optional comma-separated free model ids; when unset, fallbacks are discovered from OpenRouter |
+| `OPENROUTER_API_KEY` | _(env)_ | Required when `SWIFY_VLM_PROVIDER=openrouter` |
+
+### Free VLM discovery and rate-limit fallback
+
+When `SWIFY_VLM_PROVIDER=openrouter`, Swify tries **only free** vision models (OpenRouter catalog: `pricing.prompt` and `pricing.completion` are `0`, and `architecture.input_modalities` includes `image`). Nothing in this path switches to paid models on HTTP 402.
+
+**Fallback order**
+
+1. `SWIFY_VLM_MODEL` (configured primary)
+2. If `SWIFY_VLM_FREE_FALLBACKS` is set: each listed id in order (deduped).
+3. If unset: other free image-capable models from `GET https://openrouter.ai/api/v1/models` (cached in memory for 5 minutes; not written to disk).
+4. Discovered lists keep explicit model ids first and put **`openrouter/free`** last — OpenRouter’s free router that picks an available free model with image support when explicit ids are rate-limited.
+
+**HTTP handling (per model, same screenshot bytes each time)**
+
+| Status | Behavior |
+|--------|----------|
+| 429 | Next free candidate immediately (no retry on the same model) |
+| 402 | Next free candidate (never a paid model) |
+| 403 / 404 | Mark unavailable for this request; next candidate |
+| 5xx | One bounded retry on the same model, then next candidate |
+
+Structured logs use the `[vlm]` prefix (`trying`, `429 rate limited`, `success`, etc.). API keys are never logged.
+
+If every OpenRouter candidate fails, `analyze_screen` returns `[]` and the existing pipeline continues: **heuristic vision → scenario fallback**. The live harness (`strict_http_errors=True`) raises with a full attempt trace instead.
+
+**Explicit fallbacks example**
+
+```bash
+export SWIFY_VLM_FREE_FALLBACKS=qwen/qwen3.8-27b:free,google/gemma-4-31b-it:free,openrouter/free
+```
+
+When this variable is **unset**, discovery from the public models API is preferred so the list tracks what OpenRouter currently offers.
+
+### Live VLM harness (debug)
+
+From `backend/`, run a real screenshot through the same VLM → `VlmScreenUnderstanding` → scenario `SemanticTargetGrounding` → `GuidanceInstruction` path as the app (no HTTP server):
+
+```bash
+cd backend
+export SWIFY_VLM_PROVIDER=openrouter
+export SWIFY_VLM_MODEL=qwen/qwen3.8-27b:free
+export OPENROUTER_API_KEY=your-key-here
+python examples/live_vlm_test.py \
+  --image /absolute/path/to/screenshot.png \
+  --goal "Teach me how to search Google"
+```
+
+Optional: `--step-title`, `--step-description`, `--json` for machine-readable output. The harness prints a **VLM attempt trace** (model, HTTP status, next model, final failure). Exit code `2` means warnings (e.g. no VLM elements or no grounded bounds). Use `SWIFY_VLM_PROVIDER=mock` for offline checks.
 
 ## Run locally
 

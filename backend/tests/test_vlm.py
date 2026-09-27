@@ -2,7 +2,9 @@
 
 import json
 from pathlib import Path
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 from PIL import Image, ImageDraw
 
@@ -15,6 +17,7 @@ from app.ai.grounding import SemanticTargetGrounding
 from app.ai.vision.elements import DetectedUIElement, ElementBounds, UIRole
 from app.ai.vision.layered import LayeredScreenUnderstanding
 from app.ai.vision.providers.mock import MockVisionLanguageModel
+from app.ai.vision.providers.openrouter import OpenRouterVisionLanguageModel
 from app.ai.vision.understanding import VisionScreenUnderstanding
 from app.ai.vision.vlm_parse import parse_vlm_elements
 from app.ai.vision.vlm_understanding import VlmScreenUnderstanding
@@ -22,9 +25,9 @@ from app.config import get_settings
 from app.schemas.common import GuidanceAction
 
 
-def test_default_vlm_model_is_deepseek_openrouter():
+def test_default_vlm_model_is_free_qwen_openrouter():
     get_settings.cache_clear()
-    assert get_settings().vlm_model == "deepseek/deepseek-v4.1-flash"
+    assert get_settings().vlm_model == "qwen/qwen3.8-27b:free"
 
 
 VALID_VLM_JSON = json.dumps(
@@ -195,3 +198,101 @@ async def test_vlm_mock_wins_over_heuristic(tmp_path: Path):
     result = await stack.analyze_frame(str(png), {"step_id": "step-1", "goal": "google search"})
     assert result["source"] == "vlm"
     assert result["elements"][0]["bounds"]["x"] == 50
+
+
+def test_openrouter_build_payload_includes_image_url():
+    png_bytes = (
+        b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01"
+        b"\x00\x00\x00\x01\x08\x02\x00\x00\x00\x90wS\xde\x00\x00\x00\x0cIDATx\x9cc\xf8\x0f\x00\x01\x01\x01\x00\x18\xdd\x8d\xb4\x00\x00\x00\x00IEND\xaeB`\x82"
+    )
+    model = OpenRouterVisionLanguageModel(api_key="test-key", model="qwen/qwen3.8-27b:free")
+    payload = model.build_chat_payload(
+        png_bytes,
+        goal="search",
+        step_title="title",
+        step_description="desc",
+        image_width=100,
+        image_height=80,
+    )
+    assert payload["model"] == "qwen/qwen3.8-27b:free"
+    user_content = payload["messages"][1]["content"]
+    image_parts = [p for p in user_content if p.get("type") == "image_url"]
+    assert len(image_parts) == 1
+    assert image_parts[0]["image_url"]["url"].startswith("data:image/png;base64,")
+
+
+@pytest.mark.asyncio
+async def test_openrouter_402_strict_exhausted_raises():
+    from app.ai.vision.providers.openrouter_errors import OpenRouterVlmExhaustedError
+
+    model = OpenRouterVisionLanguageModel(
+        api_key="test-key",
+        model="qwen/qwen3.8-27b:free",
+        strict_http_errors=True,
+        candidate_models=["qwen/qwen3.8-27b:free"],
+    )
+
+    async def fake_call(**kwargs):
+        return type(
+            "R",
+            (),
+            {
+                "model": kwargs["model"],
+                "elements": [],
+                "http_status": 402,
+                "error_reason": "pay",
+                "success": False,
+            },
+        )()
+
+    with patch(
+        "app.ai.vision.providers.openrouter_resilient.call_openrouter_vlm",
+        new=AsyncMock(side_effect=fake_call),
+    ):
+        with pytest.raises(OpenRouterVlmExhaustedError) as exc:
+            await model.analyze_screen(
+                b"\x89PNG\r\n\x1a\n",
+                goal="g",
+                step_title="t",
+                step_description="d",
+                image_width=10,
+                image_height=10,
+            )
+    assert "402" in str(exc.value)
+
+
+@pytest.mark.asyncio
+async def test_openrouter_402_non_strict_returns_empty():
+    model = OpenRouterVisionLanguageModel(
+        api_key="test-key",
+        model="qwen/qwen3.8-27b:free",
+        strict_http_errors=False,
+        candidate_models=["qwen/qwen3.8-27b:free"],
+    )
+
+    async def fake_call(**kwargs):
+        return type(
+            "R",
+            (),
+            {
+                "model": kwargs["model"],
+                "elements": [],
+                "http_status": 402,
+                "error_reason": "pay",
+                "success": False,
+            },
+        )()
+
+    with patch(
+        "app.ai.vision.providers.openrouter_resilient.call_openrouter_vlm",
+        new=AsyncMock(side_effect=fake_call),
+    ):
+        elements = await model.analyze_screen(
+            b"\x89PNG\r\n\x1a\n",
+            goal="g",
+            step_title="t",
+            step_description="d",
+            image_width=10,
+            image_height=10,
+        )
+    assert elements == []
