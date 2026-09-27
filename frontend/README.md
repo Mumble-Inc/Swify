@@ -1,6 +1,8 @@
 # Swify frontend
 
-Tauri + React + TypeScript desktop client. The launch window is a transparent, borderless, always-on-top, click-through overlay on the primary display. `guide` payloads from the backend (`target.x/y/width/height`) are drawn in that window’s coordinate space. Space (global shortcut) marks the current step complete. The client talks to the Python backend over REST and WebSocket.
+Tauri + React + TypeScript desktop client. The launch window is a transparent, borderless, always-on-top, click-through overlay on the primary display. `guide` payloads from the backend (`target.x/y/width/height`) are drawn in that window’s coordinate space.
+
+**Activation:** `Command+Shift+Space` opens the goal input (see `src/lib/activationConfig.ts`). **Space** (global, only while a task is active) marks the current step complete. The client talks to the Python backend over REST and WebSocket — use a backend build with the conversational tutor (e.g. `backend/Sai-2`) so natural phrases like “How do I Google something?” normalize to the Google Search scenario.
 
 ## Backend connection
 

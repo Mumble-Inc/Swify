@@ -16,7 +16,12 @@ export function guideFromTaskState(state: TaskState): GuidancePayload | null {
 export async function submitGoal(
   sessionId: string,
   goal: string,
-): Promise<{ taskId: string; started: TaskState; initialGuide: GuidancePayload | null }> {
+): Promise<{
+  taskId: string;
+  created: TaskState;
+  started: TaskState;
+  initialGuide: GuidancePayload | null;
+}> {
   const trimmed = goal.trim();
   if (!trimmed) {
     throw new Error("Please describe what you want to do.");
@@ -26,6 +31,7 @@ export async function submitGoal(
   const started = await startTask(created.task_id);
   return {
     taskId: created.task_id,
+    created,
     started,
     initialGuide: guideFromTaskState(started),
   };

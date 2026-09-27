@@ -50,6 +50,10 @@ async function fetchJson<T>(
   return response.json() as Promise<T>;
 }
 
+export function checkBackendHealth(): Promise<{ status: string; service: string }> {
+  return fetchJson<{ status: string; service: string }>("/health");
+}
+
 export function createSession(
   metadata: Record<string, unknown> = {},
 ): Promise<Session> {

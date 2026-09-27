@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, advanceTask, createSession } from "./api/rest";
+import { ApiError, advanceTask, checkBackendHealth, createSession } from "./api/rest";
 import { GuidancePayload, TargetBounds } from "./api/types";
 import { connectSwifyWs, SwifyWsClient } from "./api/ws";
 import { isTauri } from "@tauri-apps/api/core";
@@ -8,8 +8,12 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { register, unregister } from "@tauri-apps/plugin-global-shortcut";
 import { GoalInputPanel } from "./components/GoalInputPanel";
 import { GuideOverlay } from "./components/GuideOverlay";
-import { ACTIVATION_HINT } from "./lib/activationConfig";
-import { bindActivationHold } from "./lib/activationShortcut";
+import {
+  ACTIVATION_HINT,
+  CAPTURE_TEST_SHORTCUT,
+  STEP_COMPLETE_SHORTCUT,
+} from "./lib/activationConfig";
+import { bindActivationToggle } from "./lib/activationShortcut";
 import {
   captureForVerification,
   verificationCaptureLabel,
@@ -70,6 +74,8 @@ function App() {
   const [inputMode, setInputMode] = useState(false);
 
   const [sessionReady, setSessionReady] = useState(false);
+
+  const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
 
 
 
@@ -181,6 +187,24 @@ function App() {
 
 
 
+  const toggleInputMode = useCallback(async () => {
+
+    if (!sessionReady || busyRef.current) return;
+
+    if (inputModeRef.current) {
+
+      await closeInputMode();
+
+      return;
+
+    }
+
+    await openInputMode();
+
+  }, [closeInputMode, openInputMode, sessionReady]);
+
+
+
   const handleSubmitGoal = useCallback(
 
     async (text: string) => {
@@ -224,8 +248,13 @@ function App() {
         const result = await submitGoal(sessionId, text);
 
         taskIdRef.current = result.taskId;
+        setActiveTaskId(result.taskId);
         completedRef.current = false;
         setTaskCompleted(false);
+
+        const scenario = result.started.scenario_id ?? result.created.scenario_id;
+        const normalizedGoal = result.started.goal;
+        const tutorLine = result.started.tutor_response?.trim();
 
         if (result.initialGuide) {
 
@@ -233,7 +262,12 @@ function App() {
 
         }
 
-        setStatus("Guiding — press Space to complete step");
+        const scenarioNote = scenario ? ` (${scenario})` : "";
+        setStatus(
+          tutorLine
+            ? `${tutorLine} — guiding${scenarioNote} — press Space to complete step`
+            : `Guiding${scenarioNote}: ${normalizedGoal} — press Space to complete step`,
+        );
 
       } catch (err) {
 
@@ -287,6 +321,10 @@ function App() {
 
       try {
 
+        setStatus("Checking backend…");
+
+        await checkBackendHealth();
+
         setStatus("Creating session…");
 
         const session = await createSession();
@@ -328,6 +366,8 @@ function App() {
             setTaskCompleted(true);
 
             completedRef.current = true;
+
+            setActiveTaskId(null);
 
             setOverlayVisible(false);
 
@@ -563,6 +603,8 @@ function App() {
 
         completedRef.current = true;
 
+        setActiveTaskId(null);
+
         setOverlayVisible(false);
 
         resetNarration();
@@ -617,13 +659,11 @@ function App() {
 
     let active = true;
 
-    let removeKeyListener: (() => void) | undefined;
-
     let removeActivation: (() => void) | undefined;
 
 
 
-    async function bindShortcuts() {
+    async function bindActivation() {
 
       if (isTauri()) {
 
@@ -639,17 +679,55 @@ function App() {
 
         if (!active) return;
 
-
-
-        removeActivation = await bindActivationHold(() => {
-
-          void openInputMode();
-
-        });
+      }
 
 
 
-        await register("Space", (event) => {
+      removeActivation = await bindActivationToggle(() => {
+
+        void toggleInputMode();
+
+      });
+
+    }
+
+
+
+    void bindActivation();
+
+
+
+    return () => {
+
+      active = false;
+
+      removeActivation?.();
+
+    };
+
+  }, [toggleInputMode]);
+
+
+
+  useEffect(() => {
+
+    if (!activeTaskId || taskCompleted || inputMode) {
+
+      return;
+
+    }
+
+
+
+    let removeKeyListener: (() => void) | undefined;
+
+
+
+    async function bindTaskShortcuts() {
+
+      if (isTauri()) {
+
+        await register(STEP_COMPLETE_SHORTCUT, (event) => {
 
           if (event.state === "Pressed") {
 
@@ -659,7 +737,7 @@ function App() {
 
         });
 
-        await register("F8", (event) => {
+        await register(CAPTURE_TEST_SHORTCUT, (event) => {
 
           if (event.state === "Pressed") {
 
@@ -675,25 +753,9 @@ function App() {
 
 
 
-      removeActivation = await bindActivationHold(() => {
-
-        void openInputMode();
-
-      });
-
-
-
       function onKeyDown(event: KeyboardEvent) {
 
-        if (inputModeRef.current && event.key === "Escape") {
-
-          event.preventDefault();
-
-          void closeInputMode();
-
-          return;
-
-        }
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
 
         if (event.code !== "Space" && event.key !== " ") return;
 
@@ -715,29 +777,25 @@ function App() {
 
 
 
-    void bindShortcuts();
+    void bindTaskShortcuts();
 
 
 
     return () => {
 
-      active = false;
-
       removeKeyListener?.();
-
-      removeActivation?.();
 
       if (isTauri()) {
 
-        void unregister("Space").catch(() => undefined);
+        void unregister(STEP_COMPLETE_SHORTCUT).catch(() => undefined);
 
-        void unregister("F8").catch(() => undefined);
+        void unregister(CAPTURE_TEST_SHORTCUT).catch(() => undefined);
 
       }
 
     };
 
-  }, [closeInputMode, completeStep, openInputMode, runCaptureTest]);
+  }, [activeTaskId, taskCompleted, inputMode, completeStep, runCaptureTest]);
 
 
 

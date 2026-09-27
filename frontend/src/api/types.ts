@@ -38,8 +38,10 @@ export type TaskState = {
   session_id: string;
   goal: string;
   status: string;
+  scenario_id?: string | null;
   current_step_id: string | null;
   steps: TaskStep[];
+  tutor_response?: string | null;
   updated_at: string;
 };
 
