@@ -4,7 +4,7 @@ Python **FastAPI** service for the Swify tutoring loop:
 
 **OBSERVE → UNDERSTAND → GUIDE → USER ACTION → VERIFY → NEXT STEP**
 
-The desktop client integrates via **REST** (`/api/v1/...`) and **WebSocket** (`/ws/{session_id}`). AI/screen understanding is behind interfaces with **stub** implementations for now.
+The desktop client integrates via **REST** (`/api/v1/...`) and **WebSocket** (`/ws/{session_id}`). Tutoring is **scenario-based** (`app/ai/scenarios/registry.py`): each goal resolves to a bundle of `ScreenUnderstanding`, `TargetGrounding`, `TaskPlanner`, `GuidanceGenerator`, and `Verifier`. Google Search is the deterministic reference scenario; generic and IRCTC scaffolds avoid fabricated coordinates.
 
 ## Requirements
 
@@ -77,8 +77,20 @@ pytest
 | `POST` | `/api/v1/tasks/{task_id}/events` | `IngestEventRequest`: `{ "event": UserActionEvent }` | `TaskState` |
 | `POST` | `/api/v1/tasks/{task_id}/verify` | `VerifyTaskRequest`: `{ "verification": VerificationRequest }` | `VerificationResult` |
 | `POST` | `/api/v1/tasks/{task_id}/advance` | — | `TaskState` |
+| `POST` | `/api/v1/tasks/{task_id}/screen` | `ScreenObservationRequest`: `{ "frame_ref", "width"?, "height"?, "captured_at"? }` | `TaskState` (updates `screen`, may refresh `guide`) |
 
-**`TaskState`:** `{ "task_id", "session_id", "goal", "status", "current_step_id"?, "steps", "updated_at" }`
+### Voice (hotkey → transcript → task)
+
+Session-scoped; no `task_id` required.
+
+| Method | Path | Request | Response |
+|--------|------|---------|----------|
+| `POST` | `/api/v1/sessions/{session_id}/voice/recording` | `{ "recording": true\|false }` | `{ "recording": bool }` + WS ack |
+| `POST` | `/api/v1/sessions/{session_id}/voice/transcript` | `{ "transcript", "is_final"?, "auto_start"? }` | `{ "transcript", "is_final", "task_id"?, "task"? }` |
+
+When `is_final` is true, the backend creates a task from the transcript. If `auto_start` is true, it also runs `/start` and emits guides over WS.
+
+**`TaskState`:** `{ "task_id", "session_id", "goal", "scenario_id", "status", "current_step_id"?, "steps", "screen"?, "updated_at" }`
 
 **`status` (task):** `created` | `running` | `waiting_for_user` | `verifying` | `completed` | `failed` | `cancelled`
 
@@ -90,20 +102,25 @@ pytest
 
 **`VerificationRequest`:** `{ "step_id", "context": object }`
 
-**`VerificationResult`:** `{ "step_id", "status": "passed"|"failed"|"inconclusive", "message", "details": object }`
+**`VerificationResult`:** `{ "step_id", "status": "passed"|"failed"|"inconclusive", "message", "expected_action"?, "observed_action"?, "details": object }`
+
+**Target bounds** use OS virtual-desktop pixels. See [`docs/COORDINATES.md`](docs/COORDINATES.md). Guides include `coordinate_space` (MVP: `virtual_screen_primary`).
 
 **`GuidanceInstruction`** (in `steps[].guidance` and WS `guide` payload):
 
 ```json
 {
-  "type": "guide",
   "step_id": "step-1",
   "instruction": "Click the search box",
   "target": { "x": 420, "y": 310, "width": 180, "height": 45 },
+  "target_description": "Google search input",
   "action": "click",
-  "wait_for": "user_action"
+  "wait_for": "user_action",
+  "coordinate_space": "virtual_screen_primary"
 }
 ```
+
+On failed verification, the server may emit another `guide` with `payload.retry: true` and `verification_message`.
 
 Errors: **400/404** with body `{ "detail": string }`.
 
@@ -140,11 +157,13 @@ Before calling the verifier, the backend **merges** into `verification.context`:
 |-------|--------|---------|
 | `events` | All persisted `user_action` records for the task | Deterministic verification |
 | `goal` | Task goal string | Scenario routing |
-| `scenario` | Derived from goal (`google_search` when goal contains both “google” and “search”, else `null`) | Selects Google-specific rules |
+| `scenario` | Task `scenario_id` (`google_search`, `irctc_train_booking`, `generic`, …) | Selects scenario verifier rules |
 
 Do not depend on sending `events` or `goal` from the client; the server overwrites/supplies them on each verify call.
 
 Failed verification sets the current step back to **`active`** and the task to **`waiting_for_user`** so the client can retry.
+
+Passed verification marks the step **`completed`** and sets the task to **`running`** until the client calls **`POST /api/v1/tasks/{task_id}/advance`** (then the next `guide` is emitted, or `task_completed` if there are no more steps).
 
 ## WebSocket
 
@@ -182,6 +201,9 @@ Every server message uses:
 | `next_step` | About to activate next step | `{ "step_id" }` (upcoming) |
 | `task_completed` | No more steps | Full **`TaskState`** JSON |
 | `error` | Bad client message | `{ "message": string }` |
+| `voice_recording_started` / `voice_recording_stopped` | Hotkey recording state | `{ "recording": bool }` |
+| `voice_transcript_received` | Transcript accepted | `{ "transcript", "is_final" }` |
+| `voice_task_created` | Task created from final transcript | `{ "goal", "task": TaskState }` |
 
 There is **no** separate `task_state` event; use `task_started` / `task_completed` or `GET /api/v1/tasks/{task_id}`.
 
@@ -201,6 +223,8 @@ Not wrapped in `WsEnvelope`. Send:
 |--------|-----------|-----------|
 | `screen_ready` | optional | optional context |
 | `overlay_ready` | optional | optional context |
+| `voice_recording_started` / `voice_recording_stopped` | **omit** | `{}` |
+| `voice_transcript` | **omit** | `{ "transcript", "is_final"?, "auto_start"? }` |
 | `user_action` | **required** | `{ "step_id"?, "action_type": "click", ... }` |
 | `action_completed` | **required** | same as `user_action` |
 | `verification_request` | **required** | `{ "step_id", "context"? }` |
@@ -219,24 +243,28 @@ Example:
 
 1. `POST /api/v1/sessions` → keep `session_id`
 2. Open WebSocket `/ws/{session_id}`
-3. `POST /api/v1/tasks` with goal
-4. `POST /api/v1/tasks/{id}/start` → listen for `task_started`, `guide`, `waiting_for_user`
-5. Render `guide` payload (bounds + instruction)
-6. Send `user_action` (WS or `POST .../events`)
-7. `POST .../verify` or WS `verification_request`
-8. `POST .../advance` after verification passes
-9. Handle `task_completed`
+3. Create a task: `POST /api/v1/tasks` **or** voice `POST .../voice/transcript` with `is_final: true` (optional `auto_start: true`)
+4. `POST /api/v1/tasks/{id}/start` if not auto-started → listen for `task_started`, `guide`, `waiting_for_user`
+5. `POST /api/v1/tasks/{id}/screen` with capture metadata (and use `frame_ref` for future vision backends)
+6. Render `guide` (`target`, `target_description`, `coordinate_space`, `instruction`)
+7. Send `user_action` (WS or `POST .../events`)
+8. `POST .../verify` or WS `verification_request` — failed verify does **not** advance; listen for re-`guide` with `retry`
+9. `POST .../advance` after verification passes
+10. Handle `task_completed`
+
+Optional voice flow: hotkey → `POST .../voice/recording` or WS `voice_recording_*` → STT on desktop → `voice/transcript` or WS `voice_transcript`.
 
 ## AI layer
 
-Routing: `app/ai/router.py` → `bundle_for_goal(goal)`.
+Routing: `app/ai/router.py` → `bundle_for_goal(goal)` → `resolve_scenario(goal)` in `app/ai/scenarios/registry.py`.
 
-| Goal | Implementations |
-|------|-----------------|
-| Contains **google** and **search** | `app/ai/deterministic/google_search.py` |
-| All other goals | `app/ai/stubs.py` (generic single-step stub) |
+| `scenario_id` | When | Package |
+|---------------|------|---------|
+| `google_search` | Goal mentions Google + search | `app/ai/deterministic/google_search.py` |
+| `irctc_train_booking` | Goal mentions IRCTC / train booking | `app/ai/scenarios/irctc.py` (text-only MVP) |
+| `generic` | Default | `app/ai/scenarios/generic.py` |
 
-Swap or extend routing in `router.py` without changing HTTP/WS routes.
+Protocols: `app/ai/protocols.py`. Grounding: `app/ai/grounding.py` (`PassthroughGrounding`). Add a scenario by registering a `TutoringScenario` in `registry.py` without changing HTTP/WS routes.
 
 ### Google search demo (`Show me how to search Google`)
 
