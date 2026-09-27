@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     vlm_provider: str = ""
     vlm_model: str = "qwen/qwen3.8-27b:free"
     vlm_free_fallbacks: str = ""
+    tutor_provider: str = "heuristic"
+    tutor_model: str = "openrouter/free"
+    tutor_timeout_seconds: float = 45.0
 
     @property
     def cors_origin_list(self) -> list[str]:

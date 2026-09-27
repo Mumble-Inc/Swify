@@ -131,6 +131,7 @@ class TaskState(BaseModel):
     current_step_id: str | None = None
     steps: list[TaskStep] = Field(default_factory=list)
     screen: ScreenCaptureMeta | None = None
+    tutor_response: str | None = None
     updated_at: datetime = Field(default_factory=utc_now)
 
 

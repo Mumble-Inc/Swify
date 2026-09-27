@@ -73,16 +73,25 @@ class VoiceService:
         if not is_final:
             return {"transcript": goal, "is_final": False, "task": None}
 
-        state = self._tasks.create_task(session_id, goal)
+        state = await self._tasks.create_task_from_user_request(session_id, goal)
         if auto_start:
             state = await self._tasks.start_task(state.task_id)
+        task_goal = state.goal
         await self._ws.broadcast(
             session_id,
             server_message(
                 WsServerMessageType.VOICE_TASK_CREATED,
                 session_id=session_id,
                 task_id=state.task_id,
-                payload={"goal": goal, "task": state.model_dump(mode="json")},
+                payload={
+                    "goal": task_goal,
+                    "task": state.model_dump(mode="json"),
+                    **(
+                        {"tutor_response": state.tutor_response}
+                        if state.tutor_response
+                        else {}
+                    ),
+                },
             ),
         )
         return {
@@ -90,4 +99,5 @@ class VoiceService:
             "is_final": True,
             "task_id": state.task_id,
             "task": state,
+            **({"tutor_response": state.tutor_response} if state.tutor_response else {}),
         }

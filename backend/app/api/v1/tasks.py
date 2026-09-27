@@ -14,11 +14,11 @@ router = APIRouter()
 
 
 @router.post("", response_model=TaskState, status_code=201)
-def create_task(
+async def create_task(
     body: CreateTaskRequest,
     service: TaskService = Depends(get_task_service),
 ) -> TaskState:
-    return service.create_task(body.session_id, body.goal)
+    return await service.create_task_from_user_request(body.session_id, body.goal)
 
 
 @router.get("/{task_id}", response_model=TaskState)

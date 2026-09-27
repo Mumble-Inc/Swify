@@ -31,6 +31,10 @@ Optional environment variables (prefix `SWIFY_`):
 | `SWIFY_VLM_MODEL` | `qwen/qwen3.8-27b:free` | Primary OpenRouter vision model id (free tier) |
 | `SWIFY_VLM_FREE_FALLBACKS` | _(empty)_ | Optional comma-separated free model ids; when unset, fallbacks are discovered from OpenRouter |
 | `OPENROUTER_API_KEY` | _(env)_ | Required when `SWIFY_VLM_PROVIDER=openrouter` |
+| `SWIFY_TUTOR_PROVIDER` | `heuristic` | `heuristic`, `openrouter`, or `off` (skip normalization) |
+| `SWIFY_TUTOR_MODEL` | `openrouter/free` | Text model for tutor when `SWIFY_TUTOR_PROVIDER=openrouter` |
+
+Natural-language goals (REST `POST /api/v1/tasks` and voice final transcripts) pass through the **conversational tutor** first: a short `tutor_response` on `TaskState` plus a normalized `goal` for `bundle_for_goal` / planners. Vague requests (e.g. `"help"`) return HTTP 400 with a clarification message instead of creating a task.
 
 ### Free VLM discovery and rate-limit fallback
 

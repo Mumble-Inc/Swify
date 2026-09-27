@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from app.ai.router import AIBundle, bundle_for_goal
+from app.ai.tutor.service import normalize_tutoring_request
 from app.ai.stubs import new_id
 from app.ai.verification_context import enrich_verification_request
 from app.core.errors import bad_request, not_found
@@ -43,7 +44,13 @@ class TaskService:
     def _bundle(goal: str) -> AIBundle:
         return bundle_for_goal(goal)
 
-    def create_task(self, session_id: str, goal: str) -> TaskState:
+    def create_task(
+        self,
+        session_id: str,
+        goal: str,
+        *,
+        tutor_response: str | None = None,
+    ) -> TaskState:
         if not self._store.get_session(session_id):
             raise not_found("Session", session_id)
         task_id = new_id("task")
@@ -56,10 +63,22 @@ class TaskService:
             status=TaskStatus.CREATED,
             scenario_id=bundle.scenario_id,
             steps=[],
+            tutor_response=tutor_response,
             updated_at=utc_now(),
         )
         self._store.save_task(task, state)
         return state
+
+    async def create_task_from_user_request(self, session_id: str, user_request: str) -> TaskState:
+        turn = await normalize_tutoring_request(user_request)
+        if not turn.ready_for_task:
+            raise bad_request(turn.response)
+        tutor_response = turn.response.strip() or None
+        return self.create_task(
+            session_id,
+            turn.goal or user_request.strip(),
+            tutor_response=tutor_response,
+        )
 
     def get_task_state(self, task_id: str) -> TaskState:
         row = self._store.get_task(task_id)
