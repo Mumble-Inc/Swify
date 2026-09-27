@@ -41,7 +41,17 @@ The AI should eventually identify the search box,
 visually highlight it, wait for the user, detect the action,
 verify the result, and continue.
 
-For now, DO NOT implement the AI, screen capture, overlay,
-or major application functionality.
+## Frontend / desktop
 
-Only create the project structure and documentation.
+Own `apps/desktop/` (Tauri + React + TypeScript): the desktop interface and visual guidance layer.
+
+- Transparent / overlay window, positioning, and user interaction
+- Overlay rendering: circles, arrows, highlights, spotlights, animated cursor/finger, instruction text
+- Receive structured instructions from the backend
+- Send user-action events and status back to the backend
+
+Do not build the AI. Consume the backend's structured instructions through the agreed interface. Extend the existing Tauri/React scaffold; do not replace it unnecessarily.
+
+Do not modify `orchestrator/`, backend code, shared contracts (unless coordinated), `.git/`, generated directories (`dist/`, `node_modules/`, `target/`), or architecture decisions in `docs/`.
+
+Before architectural changes, read `AGENTS.md`, `docs/STATUS.md`, `docs/ARCHITECTURE.md`, and `docs/DECISIONS.md`.
