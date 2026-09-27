@@ -59,7 +59,7 @@ async def test_vision_understanding_from_frame_ref(tmp_path: Path):
         str(png),
         {"goal": "search Google", "step_id": "step-1", "scenario_id": "google_search"},
     )
-    assert result.get("source") == "vision"
+    assert result.get("source") == "heuristic"
     assert result.get("coordinate_space") == DEFAULT_COORDINATE_SPACE
     assert len(result["elements"]) >= 1
 

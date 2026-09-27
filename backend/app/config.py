@@ -12,6 +12,8 @@ class Settings(BaseSettings):
     debug: bool = False
     database_url: str = "sqlite:///./swify.db"
     cors_origins: str = "http://localhost:1420,http://127.0.0.1:1420,tauri://localhost"
+    vlm_provider: str = ""
+    vlm_model: str = "deepseek/deepseek-v4.1-flash"
 
     @property
     def cors_origin_list(self) -> list[str]:

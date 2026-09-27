@@ -6,8 +6,8 @@ def test_bundle_routes_google_vs_generic():
     google = bundle_for_goal("Show me how to search Google")
     generic = bundle_for_goal("Build a desktop overlay prototype")
     assert is_google_search_demo("Show me how to search Google")
-    assert type(google.screen).__name__ == "CompositeScreenUnderstanding"
-    assert type(generic.screen).__name__ == "CompositeScreenUnderstanding"
+    assert type(google.screen).__name__ == "LayeredScreenUnderstanding"
+    assert type(generic.screen).__name__ == "LayeredScreenUnderstanding"
 
 
 def test_generic_goal_single_step_stub_flow(client):

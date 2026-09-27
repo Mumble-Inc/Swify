@@ -305,6 +305,10 @@ class TaskService:
             context["display_height"] = state.screen.display_height
             context["scale_factor"] = state.screen.scale_factor
             context["coordinate_space"] = state.screen.coordinate_space
+        step = TaskService._step(state, step_id)
+        if step:
+            context["step_title"] = step.title
+            context["step_description"] = step.description
         return context
 
     async def _build_guidance(

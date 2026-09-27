@@ -17,7 +17,7 @@ class VisionScreenUnderstanding:
         path = resolve_frame_path(image_ref)
         base: dict[str, Any] = {
             "image_ref": image_ref,
-            "source": "vision",
+            "source": "heuristic",
             "coordinate_space": COORDINATE_SPACE,
             "goal": context.get("goal"),
             "step_id": context.get("step_id"),

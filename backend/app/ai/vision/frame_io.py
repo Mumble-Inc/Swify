@@ -31,3 +31,7 @@ def resolve_frame_path(frame_ref: str) -> Path | None:
             return under
 
     return None
+
+
+def load_frame_bytes(path: Path) -> bytes:
+    return path.read_bytes()
