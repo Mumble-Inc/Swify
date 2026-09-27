@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { ApiError, advanceTask, checkBackendHealth, createSession, observeScreen } from "./api/rest";
-import { GuidancePayload, TargetBounds } from "./api/types";
+import { GuideDebugPanel } from "./components/GuideDebugPanel";
+import { GuidancePayload, ScreenCaptureMeta, TargetBounds } from "./api/types";
 import { connectSwifyWs, SwifyWsClient } from "./api/ws";
 import { isTauri } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
@@ -22,7 +23,14 @@ import {
 import { narrateInstruction, resetNarration } from "./lib/narrate";
 import { configureOverlayWindow, targetToCssRect, type CssRect } from "./lib/overlayWindow";
 import { attachTaskWsHandlers, guideFromTaskState, submitGoal } from "./lib/taskFlow";
+import { formatError } from "./lib/errors";
 import { captureTaskFrame } from "./lib/taskFrame";
+import {
+  getGuideDiagnostics,
+  logStepLifecycle,
+  patchGuideDiagnostics,
+  subscribeGuideDiagnostics,
+} from "./lib/guideDiagnostics";
 
 import "./App.css";
 
@@ -66,6 +74,14 @@ function App() {
 
   const [cssTarget, setCssTarget] = useState<CssRect | null>(null);
 
+  const [screenMeta, setScreenMeta] = useState<ScreenCaptureMeta | null>(null);
+
+  const screenMetaRef = useRef<ScreenCaptureMeta | null>(null);
+
+  const [overlayViewport, setOverlayViewport] = useState({ width: 1280, height: 800 });
+
+  const [understandingSource, setUnderstandingSource] = useState<string | null>(null);
+
   const [capturePreview, setCapturePreview] = useState<MonitorCapture | null>(null);
 
   const [verificationCaptureNote, setVerificationCaptureNote] = useState<string | null>(
@@ -90,6 +106,11 @@ function App() {
 
     setTarget(guide.target);
 
+    patchGuideDiagnostics({
+      stepId: guide.step_id,
+      backendTarget: guide.target,
+    });
+
     setAction(guide.action ?? null);
 
     setOverlayVisible(true);
@@ -109,6 +130,8 @@ function App() {
   const reportError = useCallback((message: string, err?: unknown) => {
 
     console.error(message, err);
+
+    patchGuideDiagnostics({ lastError: message });
 
     setError(message);
 
@@ -248,6 +271,14 @@ function App() {
 
         const result = await submitGoal(sessionId, text);
 
+        if (result.screen) {
+          screenMetaRef.current = result.screen;
+          setScreenMeta(result.screen);
+        }
+
+        patchGuideDiagnostics({ taskId: result.taskId });
+        logStepLifecycle("task created + screen uploaded + started");
+
         taskIdRef.current = result.taskId;
         setActiveTaskId(result.taskId);
         completedRef.current = false;
@@ -271,21 +302,7 @@ function App() {
         );
 
       } catch (err) {
-
-        if (err instanceof ApiError) {
-
-          reportError(`API error (${err.status}): ${err.message}`, err);
-
-        } else if (err instanceof Error) {
-
-          reportError(err.message, err);
-
-        } else {
-
-          reportError("Could not start task", err);
-
-        }
-
+        reportError(formatError(err), err);
         await openInputMode();
 
       } finally {
@@ -309,6 +326,18 @@ function App() {
     inputModeRef.current = inputMode;
 
   }, [inputMode]);
+
+
+
+  useEffect(() => {
+
+    return subscribeGuideDiagnostics(() => {
+
+      setUnderstandingSource(getGuideDiagnostics().understandingSource);
+
+    });
+
+  }, []);
 
 
 
@@ -352,13 +381,31 @@ function App() {
 
 
 
+        ws.on("guide", (envelope) => {
+          logStepLifecycle(`ws guide step=${String(envelope.payload.step_id ?? "")}`);
+        });
+
+        ws.on("verification_result", (envelope) => {
+          logStepLifecycle(
+            `ws verification_result status=${String(envelope.payload.status ?? "")}`,
+          );
+        });
+
+        ws.on("step_completed", () => {
+          logStepLifecycle("ws step_completed");
+        });
+
+        ws.on("next_step", (envelope) => {
+          logStepLifecycle(`ws next_step id=${String(envelope.payload.step_id ?? "")}`);
+        });
+
         attachTaskWsHandlers(ws, {
 
           onGuide: (guide) => {
 
             applyGuide(guide);
 
-            setStatus("Guiding — press Space to complete step");
+            setStatus("Guiding — press Space to complete step (MVP shortcut)");
 
           },
 
@@ -442,6 +489,25 @@ function App() {
 
   useEffect(() => {
 
+    const updateViewport = () => {
+      setOverlayViewport({
+        width: window.innerWidth,
+        height: window.innerHeight,
+      });
+    };
+
+    updateViewport();
+
+    window.addEventListener("resize", updateViewport);
+
+    return () => window.removeEventListener("resize", updateViewport);
+
+  }, []);
+
+
+
+  useEffect(() => {
+
     if (!target) {
 
       setCssTarget(null);
@@ -454,11 +520,21 @@ function App() {
 
     let cancelled = false;
 
-    void targetToCssRect(target)
+    const screen = screenMetaRef.current;
 
-      .then((rect) => {
+    void targetToCssRect(target, screen)
 
-        if (!cancelled) setCssTarget(rect);
+      .then(({ rect, layout }) => {
+
+        if (cancelled) return;
+
+        setCssTarget(rect);
+
+        patchGuideDiagnostics({
+          overlayCssTarget: rect,
+          layout,
+          backendTarget: target,
+        });
 
       })
 
@@ -478,7 +554,7 @@ function App() {
 
     };
 
-  }, [target]);
+  }, [target, screenMeta]);
 
 
 
@@ -564,6 +640,8 @@ function App() {
 
     try {
 
+      logStepLifecycle(`user_action sent step=${currentStepId} (Space shortcut)`);
+
       ws.sendUserAction(taskId, currentStepId);
 
       setStatus("Capturing for verification…");
@@ -596,6 +674,8 @@ function App() {
 
       const nextFrame = await captureTaskFrame();
       if (nextFrame) {
+        screenMetaRef.current = nextFrame.screen;
+        setScreenMeta(nextFrame.screen);
         await observeScreen(taskId, nextFrame.screen);
       }
 
@@ -839,7 +919,10 @@ function App() {
 
     <div className="app-root">
 
-      <div className="app-status-chip">
+      <div
+        className="app-status-chip"
+        hidden={overlayVisible && !taskCompleted && !inputMode && !import.meta.env.DEV && !error}
+      >
 
         <p className="app-status">{busy ? "Working…" : status}</p>
 
@@ -907,6 +990,10 @@ function App() {
 
       />
 
+      {import.meta.env.DEV && (
+        <GuideDebugPanel taskId={activeTaskId} />
+      )}
+
       <GuideOverlay
 
         visible={overlayVisible && !taskCompleted}
@@ -918,6 +1005,25 @@ function App() {
         stepId={stepId}
 
         action={action}
+
+        viewportWidth={overlayViewport.width}
+
+        viewportHeight={overlayViewport.height}
+
+        showDebug={import.meta.env.DEV}
+
+        debugInfo={
+          screenMeta
+            ? {
+                backendTarget: target,
+                cssTarget,
+                captureWidth: screenMeta.display_width ?? 0,
+                captureHeight: screenMeta.display_height ?? 0,
+                scaleFactor: screenMeta.scale_factor ?? 1,
+                source: understandingSource,
+              }
+            : null
+        }
 
       />
 

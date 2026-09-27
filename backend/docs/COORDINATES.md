@@ -1,18 +1,36 @@
 # Swify target coordinates (MVP)
 
-## Coordinate space
+## Coordinate space: `virtual_screen_primary`
 
-`GuidanceInstruction.coordinate_space` is **`virtual_screen_primary`** for the MVP.
+For the primary-monitor MVP, **`GuidanceInstruction.target` uses the same pixel grid as the captured PNG**:
 
-- **Origin:** top-left of the **primary display** in the OS virtual desktop coordinate system.
-- **Units:** logical pixels at **100% display scaling** on that display.
-- **`TargetBounds`:** `{ x, y, width, height }` — axis-aligned rectangle for overlay highlighting.
+| Stage | Space | Origin | Units |
+|-------|--------|--------|--------|
+| xcap PNG | capture physical | top-left of primary monitor crop | physical pixels (`image.width` × `image.height`) |
+| VLM / heuristic `bounds` | screenshot pixels | same as PNG | physical pixels |
+| Deterministic fallback | legacy logical | top-left primary @ 100% scale | logical; backend multiplies by `scale_factor` when a Retina capture is present |
+| `ScreenCaptureMeta` | metadata | — | `display_width` / `display_height` = PNG size; `scale_factor` from monitor |
+| Tauri overlay window | CSS logical | top-left of primary monitor | logical pixels (`physical / scale_factor`) |
+| `GuideOverlay` highlight | CSS logical | within overlay `position: fixed` | `target_physical / scale_factor` |
 
-The backend does **not** convert between physical pixels, Retina scaling, or secondary monitors in this MVP. The desktop client must:
+The desktop client must **not** subtract global virtual-desktop offsets for primary-only captures: bounds are **monitor-local capture pixels**, not global desktop coordinates.
 
-1. Send `ScreenCaptureMeta` with `display_width`, `display_height`, and `scale_factor` on `POST /api/v1/tasks/{id}/screen`.
-2. Map captured frames and pointer events into **`virtual_screen_primary`** before sending `user_action` payloads or interpreting `guide.target`.
+## Desktop conversion (frontend)
+
+```text
+css_x = target.x / scale_factor
+css_y = target.y / scale_factor
+css_w = target.width / scale_factor
+css_h = target.height / scale_factor
+```
+
+Overlay window is sized/positioned to the primary monitor logical rect via Tauri `primaryMonitor()`.
+
+## Debugging
+
+- Frontend: `GuideDebugPanel` (dev only) — capture preview with backend vs overlay rectangles.
+- Backend: `GET /api/v1/tasks/{id}/diagnostics` when `SWIFY_DEBUG=true` — last understanding source, elements, raw vs aligned targets.
 
 ## Future
 
-`coordinate_space` is an extensibility field for `per_monitor_virtual`, `normalized_0_1`, etc. Clients must not assume all guides use the same space without reading `coordinate_space`.
+`coordinate_space` may add `per_monitor_virtual` or normalized `[0,1]` rects; clients must read the field before converting.

@@ -1,6 +1,7 @@
 import { createTask, observeScreen, startTask } from "../api/rest";
 import { GuidancePayload, TaskState } from "../api/types";
 import { SwifyWsClient } from "../api/ws";
+import { runStep } from "./errors";
 import { captureTaskFrame } from "./taskFrame";
 
 export function guideFromTaskState(state: TaskState): GuidancePayload | null {
@@ -22,25 +23,31 @@ export async function submitGoal(
   created: TaskState;
   started: TaskState;
   initialGuide: GuidancePayload | null;
+  screen: import("../api/types").ScreenCaptureMeta | null;
 }> {
   const trimmed = goal.trim();
   if (!trimmed) {
     throw new Error("Please describe what you want to do.");
   }
 
-  const created = await createTask(sessionId, trimmed);
+  const created = await runStep("create task", () =>
+    createTask(sessionId, trimmed),
+  );
 
-  const frame = await captureTaskFrame();
+  const frame = await runStep("capture screen", () => captureTaskFrame());
   if (frame) {
-    await observeScreen(created.task_id, frame.screen);
+    await runStep("upload screen metadata", () =>
+      observeScreen(created.task_id, frame.screen),
+    );
   }
 
-  const started = await startTask(created.task_id);
+  const started = await runStep("start task", () => startTask(created.task_id));
   return {
     taskId: created.task_id,
     created,
     started,
     initialGuide: guideFromTaskState(started),
+    screen: frame?.screen ?? null,
   };
 }
 

@@ -1,6 +1,8 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 
+from app.config import get_settings
 from app.deps import get_task_service
+from app.services.guidance_debug import get_guidance_debug
 from app.schemas.common import TaskState, VerificationResult
 from app.schemas.requests import (
     CreateTaskRequest,
@@ -74,3 +76,14 @@ async def observe_screen(
         body.screen,
         refresh_guide=body.refresh_guide,
     )
+
+
+@router.get("/{task_id}/diagnostics")
+def task_diagnostics(task_id: str) -> dict:
+    """Last guidance-build snapshot (``SWIFY_DEBUG=true`` only)."""
+    if not get_settings().debug:
+        raise HTTPException(status_code=404, detail="Not found")
+    payload = get_guidance_debug(task_id)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="No diagnostics for task")
+    return payload

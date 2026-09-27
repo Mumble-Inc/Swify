@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from app.ai.coordinates import align_bounds_to_capture_space
 from app.ai.router import AIBundle, bundle_for_goal
+from app.config import get_settings
+from app.services.guidance_debug import record_guidance_debug
 from app.ai.tutor.service import normalize_tutoring_request
 from app.ai.stubs import new_id
 from app.ai.verification_context import enrich_verification_request
@@ -366,7 +369,46 @@ class TaskService:
             self._analysis_context(state, step.id, "guide"),
         )
         grounded = await ai.grounding.ground_target(step, understanding)
-        return await ai.guidance.generate_guidance(step, understanding, grounded)
+        instruction = await ai.guidance.generate_guidance(step, understanding, grounded)
+        raw_target = instruction.target
+        aligned_target = align_bounds_to_capture_space(
+            instruction.target,
+            understanding=understanding,
+            screen=state.screen,
+        )
+        if aligned_target != raw_target:
+            instruction = instruction.model_copy(update={"target": aligned_target})
+
+        if get_settings().debug:
+            record_guidance_debug(
+                state.task_id,
+                {
+                    "task_id": state.task_id,
+                    "step_id": step.id,
+                    "frame_ref": state.screen.frame_ref if state.screen else "",
+                    "screen": state.screen.model_dump(mode="json") if state.screen else None,
+                    "understanding_source": understanding.get("source"),
+                    "understanding_elements": understanding.get("elements"),
+                    "image_width": understanding.get("image_width"),
+                    "image_height": understanding.get("image_height"),
+                    "grounded_target": (
+                        grounded.bounds.model_dump(mode="json")
+                        if grounded and grounded.bounds
+                        else None
+                    ),
+                    "guidance_target_raw": (
+                        raw_target.model_dump(mode="json") if raw_target else None
+                    ),
+                    "guidance_target": (
+                        instruction.target.model_dump(mode="json")
+                        if instruction.target
+                        else None
+                    ),
+                    "coordinate_space": instruction.coordinate_space,
+                },
+            )
+
+        return instruction
 
     def _persist(self, task: Task, state: TaskState) -> None:
         task.status = state.status

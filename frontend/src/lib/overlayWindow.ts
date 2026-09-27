@@ -1,12 +1,16 @@
 import { LogicalPosition, LogicalSize } from "@tauri-apps/api/dpi";
 import {
-  availableMonitors,
   getCurrentWindow,
   primaryMonitor,
   type Monitor,
 } from "@tauri-apps/api/window";
 import { isTauri } from "@tauri-apps/api/core";
-import type { TargetBounds } from "../api/types";
+import type { ScreenCaptureMeta, TargetBounds } from "../api/types";
+import {
+  backendTargetToOverlayCss,
+  buildOverlayContext,
+  type OverlayCoordinateContext,
+} from "./coordinates";
 
 export type CssRect = {
   x: number;
@@ -15,69 +19,112 @@ export type CssRect = {
   height: number;
 };
 
+export type OverlayLayoutSnapshot = {
+  monitor: {
+    name: string;
+    scaleFactor: number;
+    physicalWidth: number;
+    physicalHeight: number;
+    logicalWidth: number;
+    logicalHeight: number;
+    physicalX: number;
+    physicalY: number;
+  } | null;
+  window: {
+    innerWidth: number;
+    innerHeight: number;
+    scaleFactor: number;
+  };
+  coordinateContext: OverlayCoordinateContext;
+};
+
 /** Cover the primary display with the transparent overlay window. */
 export async function configureOverlayWindow(): Promise<void> {
-  const win = getCurrentWindow();
   const monitor = await primaryMonitor();
   if (monitor) {
-    await coverMonitor(monitor);
+    await coverPrimaryMonitor(monitor);
   }
 
+  const win = getCurrentWindow();
   await win.setDecorations(false);
   await win.setAlwaysOnTop(true);
   await win.setIgnoreCursorEvents(true);
 }
 
-/**
- * Map a backend target onto this overlay's CSS pixels.
- * Moves the overlay onto the monitor that contains the target first.
- */
-export async function targetToCssRect(target: TargetBounds): Promise<CssRect> {
-  if (!isTauri()) {
-    return { ...target };
-  }
-
-  const monitors = await availableMonitors();
-  const monitor = monitorContainingTarget(monitors, target);
-  if (monitor) {
-    await coverMonitor(monitor);
-  }
-
+export async function readOverlayLayout(
+  screen: ScreenCaptureMeta | null,
+): Promise<OverlayLayoutSnapshot> {
   const win = getCurrentWindow();
-  const inner = await win.innerPosition();
-  const scaleFactor = monitor?.scaleFactor ?? (await win.scaleFactor());
-  await win.setIgnoreCursorEvents(true);
+  const monitor = await primaryMonitor();
+  const inner = await win.innerSize();
+  const winScale = await win.scaleFactor();
 
-  // TODO: confirm coordinate unit with backend, see backend/README.md
-  // Assumption: target x/y/width/height are physical virtual-desktop pixels.
+  const logicalWidth = monitor
+    ? monitor.size.toLogical(monitor.scaleFactor).width
+    : inner.width;
+  const logicalHeight = monitor
+    ? monitor.size.toLogical(monitor.scaleFactor).height
+    : inner.height;
+  const scaleFactor = monitor?.scaleFactor ?? winScale;
+
   return {
-    x: (target.x - inner.x) / scaleFactor,
-    y: (target.y - inner.y) / scaleFactor,
-    width: target.width / scaleFactor,
-    height: target.height / scaleFactor,
+    monitor: monitor
+      ? {
+          name: monitor.name ?? "primary",
+          scaleFactor: monitor.scaleFactor,
+          physicalWidth: monitor.size.width,
+          physicalHeight: monitor.size.height,
+          logicalWidth,
+          logicalHeight,
+          physicalX: monitor.position.x,
+          physicalY: monitor.position.y,
+        }
+      : null,
+    window: {
+      innerWidth: inner.width,
+      innerHeight: inner.height,
+      scaleFactor: winScale,
+    },
+    coordinateContext: buildOverlayContext(
+      screen,
+      scaleFactor,
+      logicalWidth,
+      logicalHeight,
+    ),
   };
 }
 
-function monitorContainingTarget(
-  monitors: Monitor[],
+/**
+ * Map backend target (capture physical pixels, primary monitor) onto overlay CSS pixels.
+ */
+export async function targetToCssRect(
   target: TargetBounds,
-): Monitor | null {
-  if (monitors.length === 0) return null;
+  screen: ScreenCaptureMeta | null,
+): Promise<{ rect: CssRect; layout: OverlayLayoutSnapshot }> {
+  if (!isTauri()) {
+    const layout = await readOverlayLayout(screen);
+    return {
+      rect: backendTargetToOverlayCss(target, layout.coordinateContext),
+      layout,
+    };
+  }
 
-  const centerX = target.x + target.width / 2;
-  const centerY = target.y + target.height / 2;
-  const containing = monitors.find((monitor) => {
-    const left = monitor.position.x;
-    const top = monitor.position.y;
-    const right = left + monitor.size.width;
-    const bottom = top + monitor.size.height;
-    return centerX >= left && centerX < right && centerY >= top && centerY < bottom;
-  });
+  const monitor = await primaryMonitor();
+  if (monitor) {
+    await coverPrimaryMonitor(monitor);
+  }
 
-  return containing ?? monitors[0];
+  const layout = await readOverlayLayout(screen);
+  const win = getCurrentWindow();
+  await win.setIgnoreCursorEvents(true);
+
+  return {
+    rect: backendTargetToOverlayCss(target, layout.coordinateContext),
+    layout,
+  };
 }
 
-async function coverMonitor(monitor: Monitor): Promise<void> {
+async function coverPrimaryMonitor(monitor: Monitor): Promise<void> {
   const win = getCurrentWindow();
   const origin = monitor.position.toLogical(monitor.scaleFactor);
   const size = monitor.size.toLogical(monitor.scaleFactor);
