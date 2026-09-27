@@ -18,6 +18,7 @@ class Settings(BaseSettings):
     tutor_provider: str = "heuristic"
     tutor_model: str = "openrouter/free"
     tutor_timeout_seconds: float = 45.0
+    frames_dir: str = ""
 
     @property
     def cors_origin_list(self) -> list[str]:

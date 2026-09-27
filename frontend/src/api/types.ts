@@ -15,6 +15,15 @@ export type TargetBounds = {
   height: number;
 };
 
+/** Matches backend ``ScreenCaptureMeta`` (POST .../screen). */
+export type ScreenCaptureMeta = {
+  frame_ref: string;
+  display_width?: number | null;
+  display_height?: number | null;
+  scale_factor?: number;
+  coordinate_space?: string;
+};
+
 export type GuidancePayload = {
   type?: string;
   step_id: string;

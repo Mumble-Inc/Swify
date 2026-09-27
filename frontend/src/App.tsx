@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, advanceTask, checkBackendHealth, createSession } from "./api/rest";
+import { ApiError, advanceTask, checkBackendHealth, createSession, observeScreen } from "./api/rest";
 import { GuidancePayload, TargetBounds } from "./api/types";
 import { connectSwifyWs, SwifyWsClient } from "./api/ws";
 import { isTauri } from "@tauri-apps/api/core";
@@ -22,6 +22,7 @@ import {
 import { narrateInstruction, resetNarration } from "./lib/narrate";
 import { configureOverlayWindow, targetToCssRect, type CssRect } from "./lib/overlayWindow";
 import { attachTaskWsHandlers, guideFromTaskState, submitGoal } from "./lib/taskFlow";
+import { captureTaskFrame } from "./lib/taskFrame";
 
 import "./App.css";
 
@@ -590,6 +591,13 @@ function App() {
       }
 
 
+
+      setStatus("Capturing screen for next step…");
+
+      const nextFrame = await captureTaskFrame();
+      if (nextFrame) {
+        await observeScreen(taskId, nextFrame.screen);
+      }
 
       setStatus("Advancing…");
 

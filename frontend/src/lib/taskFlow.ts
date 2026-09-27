@@ -1,6 +1,7 @@
-import { createTask, startTask } from "../api/rest";
+import { createTask, observeScreen, startTask } from "../api/rest";
 import { GuidancePayload, TaskState } from "../api/types";
 import { SwifyWsClient } from "../api/ws";
+import { captureTaskFrame } from "./taskFrame";
 
 export function guideFromTaskState(state: TaskState): GuidancePayload | null {
   const stepId = state.current_step_id;
@@ -28,6 +29,12 @@ export async function submitGoal(
   }
 
   const created = await createTask(sessionId, trimmed);
+
+  const frame = await captureTaskFrame();
+  if (frame) {
+    await observeScreen(created.task_id, frame.screen);
+  }
+
   const started = await startTask(created.task_id);
   return {
     taskId: created.task_id,

@@ -69,4 +69,8 @@ async def observe_screen(
     body: ScreenObservationRequest,
     service: TaskService = Depends(get_task_service),
 ) -> TaskState:
-    return await service.observe_screen(task_id, body.screen)
+    return await service.observe_screen(
+        task_id,
+        body.screen,
+        refresh_guide=body.refresh_guide,
+    )

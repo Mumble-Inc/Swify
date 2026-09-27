@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-import os
 from pathlib import Path
 from urllib.parse import unquote, urlparse
+
+from app.frames import get_frames_directory
 
 
 def resolve_frame_path(frame_ref: str) -> Path | None:
@@ -24,11 +25,15 @@ def resolve_frame_path(frame_ref: str) -> Path | None:
     if candidate.is_file():
         return candidate
 
-    frames_dir = os.environ.get("SWIFY_FRAMES_DIR", "").strip()
-    if frames_dir:
-        under = Path(frames_dir) / ref
+    name = Path(ref).name
+    if name:
+        under = get_frames_directory() / name
         if under.is_file():
             return under
+
+    under = get_frames_directory() / ref
+    if under.is_file():
+        return under
 
     return None
 

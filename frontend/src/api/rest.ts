@@ -1,5 +1,6 @@
 import {
   API_BASE,
+  ScreenCaptureMeta,
   Session,
   TaskState,
   VerificationResult,
@@ -76,6 +77,20 @@ export function createTask(
 export function startTask(taskId: string): Promise<TaskState> {
   return fetchJson<TaskState>(`/api/v1/tasks/${taskId}/start`, {
     method: "POST",
+  });
+}
+
+export function observeScreen(
+  taskId: string,
+  screen: ScreenCaptureMeta,
+  options?: { refreshGuide?: boolean },
+): Promise<TaskState> {
+  return fetchJson<TaskState>(`/api/v1/tasks/${taskId}/screen`, {
+    method: "POST",
+    body: JSON.stringify({
+      screen,
+      refresh_guide: options?.refreshGuide ?? false,
+    }),
   });
 }
 

@@ -107,13 +107,38 @@ class TaskService:
         await self._activate_step(task, state, steps[0].id)
         return state
 
-    async def observe_screen(self, task_id: str, screen: ScreenCaptureMeta) -> TaskState:
+    async def observe_screen(
+        self,
+        task_id: str,
+        screen: ScreenCaptureMeta,
+        *,
+        refresh_guide: bool = False,
+    ) -> TaskState:
         row = self._store.get_task(task_id)
         if not row:
             raise not_found("Task", task_id)
         task, state = row
         state.screen = screen
         state.updated_at = utc_now()
+
+        if refresh_guide and state.current_step_id:
+            step = self._step(state, state.current_step_id)
+            if step and step.status == StepStatus.ACTIVE:
+                ai = self._bundle(state.goal)
+                guidance = await self._build_guidance(ai, state, step)
+                step.guidance = guidance
+                self._persist(task, state)
+                await self._ws.broadcast(
+                    state.session_id,
+                    server_message(
+                        WsServerMessageType.GUIDE,
+                        session_id=state.session_id,
+                        task_id=task_id,
+                        payload=guide_payload(guidance),
+                    ),
+                )
+                return state
+
         self._persist(task, state)
         return state
 

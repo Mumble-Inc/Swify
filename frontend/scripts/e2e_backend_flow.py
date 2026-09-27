@@ -6,9 +6,12 @@ import json
 import sys
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 API = "http://127.0.0.1:8000"
-GOAL = "How do I search something on Google?"
+GOAL = "How do I search something on Google"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+DEMO_FRAME = REPO_ROOT / "backend" / "examples" / "_demo_screen.png"
 
 
 def http_json(method: str, path: str, body: dict | None = None) -> dict:
@@ -42,6 +45,19 @@ async def run_flow() -> dict:
             {"session_id": session_id, "goal": GOAL},
         )
         task_id = created["task_id"]
+        if DEMO_FRAME.is_file():
+            http_json(
+                "POST",
+                f"/api/v1/tasks/{task_id}/screen",
+                {
+                    "screen": {
+                        "frame_ref": str(DEMO_FRAME.resolve()),
+                        "display_width": 1920,
+                        "display_height": 1080,
+                        "scale_factor": 1.0,
+                    }
+                },
+            )
         started = http_json("POST", f"/api/v1/tasks/{task_id}/start")
 
         while len(ws_guides) < 1:

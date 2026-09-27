@@ -1,5 +1,6 @@
+use std::path::PathBuf;
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use base64::Engine;
 use image::ImageEncoder;
@@ -101,4 +102,38 @@ fn select_monitor(monitor_id: Option<u32>) -> Result<Monitor, String> {
     };
 
     Ok(monitors.swap_remove(index))
+}
+
+fn resolve_frames_dir(frames_dir: Option<String>) -> Result<PathBuf, String> {
+    if let Some(dir) = frames_dir.filter(|value| !value.trim().is_empty()) {
+        return Ok(PathBuf::from(dir));
+    }
+    if let Ok(dir) = std::env::var("SWIFY_FRAMES_DIR") {
+        if !dir.trim().is_empty() {
+            return Ok(PathBuf::from(dir));
+        }
+    }
+    let home = std::env::var("HOME")
+        .or_else(|_| std::env::var("USERPROFILE"))
+        .map_err(|_| "could not resolve home directory for frames".to_string())?;
+    Ok(PathBuf::from(home).join(".swify").join("frames"))
+}
+
+/// Write a PNG (base64) to the shared frames directory; returns absolute path for ``frame_ref``.
+#[tauri::command]
+pub fn persist_capture_png(png_base64: String, frames_dir: Option<String>) -> Result<String, String> {
+    let dir = resolve_frames_dir(frames_dir)?;
+    std::fs::create_dir_all(&dir).map_err(|err| err.to_string())?;
+
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(png_base64.trim())
+        .map_err(|err| format!("invalid png base64: {err}"))?;
+
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|err| err.to_string())?
+        .as_nanos();
+    let path = dir.join(format!("frame-{nanos:x}.png"));
+    std::fs::write(&path, bytes).map_err(|err| err.to_string())?;
+    Ok(path.to_string_lossy().into_owned())
 }

@@ -26,6 +26,7 @@ class VerifyTaskRequest(BaseModel):
 
 class ScreenObservationRequest(BaseModel):
     screen: ScreenCaptureMeta
+    refresh_guide: bool = False
 
 
 class VoiceRecordingRequest(BaseModel):

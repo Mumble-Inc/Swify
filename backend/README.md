@@ -33,6 +33,7 @@ Optional environment variables (prefix `SWIFY_`):
 | `OPENROUTER_API_KEY` | _(env)_ | Required when `SWIFY_VLM_PROVIDER=openrouter` |
 | `SWIFY_TUTOR_PROVIDER` | `heuristic` | `heuristic`, `openrouter`, or `off` (skip normalization) |
 | `SWIFY_TUTOR_MODEL` | `openrouter/free` | Text model for tutor when `SWIFY_TUTOR_PROVIDER=openrouter` |
+| `SWIFY_FRAMES_DIR` | `~/.swify/frames` | Shared PNG directory for desktop capture → `frame_ref` (see `docs/LIVE_SCREEN_FRAME_TRANSFER.md`) |
 
 Natural-language goals (REST `POST /api/v1/tasks` and voice final transcripts) pass through the **conversational tutor** first: a short `tutor_response` on `TaskState` plus a normalized `goal` for `bundle_for_goal` / planners. Vague requests (e.g. `"help"`) return HTTP 400 with a clarification message instead of creating a task.
 
@@ -133,7 +134,7 @@ pytest
 | `POST` | `/api/v1/tasks/{task_id}/events` | `IngestEventRequest`: `{ "event": UserActionEvent }` | `TaskState` |
 | `POST` | `/api/v1/tasks/{task_id}/verify` | `VerifyTaskRequest`: `{ "verification": VerificationRequest }` | `VerificationResult` |
 | `POST` | `/api/v1/tasks/{task_id}/advance` | — | `TaskState` |
-| `POST` | `/api/v1/tasks/{task_id}/screen` | `ScreenObservationRequest`: `{ "frame_ref", "width"?, "height"?, "captured_at"? }` | `TaskState` (updates `screen`, may refresh `guide`) |
+| `POST` | `/api/v1/tasks/{task_id}/screen` | `ScreenObservationRequest`: `{ "screen": ScreenCaptureMeta, "refresh_guide"?: bool }` | `TaskState` (updates `screen`; optional reguide) |
 
 ### Voice (hotkey → transcript → task)
 
