@@ -10,3 +10,4 @@
 - **Next:**
   - Frontend: overlay rendering against backend contracts
   - Backend: replace AI stubs with local models when ready
+- **Orchestrator (v2):** Multi-agent control center (`swify-orchestrator ui`) — ECC + Cursor Agent CLI + Git worktrees; LangGraph single-run UI removed
