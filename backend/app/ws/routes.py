@@ -76,6 +76,38 @@ async def session_ws(
                 )
                 continue
 
+            if msg_type in {
+                WsClientMessageType.VOICE_RECORDING_STARTED,
+                WsClientMessageType.VOICE_RECORDING_STOPPED,
+            }:
+                from app.deps import get_voice_service
+
+                recording = msg_type == WsClientMessageType.VOICE_RECORDING_STARTED
+                await get_voice_service().recording_state(session_id, recording=recording)
+                continue
+
+            if msg_type == WsClientMessageType.VOICE_TRANSCRIPT:
+                from app.deps import get_voice_service
+
+                transcript = str(payload.get("transcript", "")).strip()
+                if not transcript:
+                    await ws_manager.broadcast(
+                        session_id,
+                        server_message(
+                            WsServerMessageType.ERROR,
+                            session_id=session_id,
+                            payload={"message": "transcript required"},
+                        ),
+                    )
+                    continue
+                await get_voice_service().submit_transcript(
+                    session_id,
+                    transcript=transcript,
+                    is_final=bool(payload.get("is_final", True)),
+                    auto_start=bool(payload.get("auto_start", False)),
+                )
+                continue
+
             if not task_id:
                 await ws_manager.broadcast(
                     session_id,
