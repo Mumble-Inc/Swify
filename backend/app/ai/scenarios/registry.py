@@ -6,12 +6,13 @@ from dataclasses import dataclass
 from typing import Callable
 
 from app.ai.deterministic.google_search import (
+    GoogleSearchFallbackScreenUnderstanding,
     GoogleSearchGuidanceGenerator,
-    GoogleSearchScreenUnderstanding,
     GoogleSearchTaskPlanner,
     GoogleSearchVerifier,
 )
-from app.ai.grounding import PassthroughGrounding, TargetGrounding
+from app.ai.grounding import SemanticTargetGrounding, TargetGrounding
+from app.ai.vision import CompositeScreenUnderstanding, VisionScreenUnderstanding
 from app.ai.protocols import GuidanceGenerator, ScreenUnderstanding, TaskPlanner, Verifier
 from app.ai.scenarios.generic import (
     GenericGuidanceGenerator,
@@ -45,9 +46,12 @@ def _google_bundle() -> TutoringScenario:
         id="google_search",
         name="Google Search",
         match=lambda g: "google" in g.lower() and "search" in g.lower(),
-        screen=GoogleSearchScreenUnderstanding(),
+        screen=CompositeScreenUnderstanding(
+            VisionScreenUnderstanding(),
+            GoogleSearchFallbackScreenUnderstanding(),
+        ),
         planner=GoogleSearchTaskPlanner(),
-        grounding=PassthroughGrounding(default_action=GuidanceAction.CLICK),
+        grounding=SemanticTargetGrounding(default_action=GuidanceAction.CLICK),
         guidance=GoogleSearchGuidanceGenerator(),
         verifier=GoogleSearchVerifier(),
     )
@@ -60,9 +64,12 @@ def _irctc_bundle() -> TutoringScenario:
         match=lambda g: "irctc" in g.lower() or (
             "train" in g.lower() and "book" in g.lower()
         ),
-        screen=IrctcScreenUnderstanding(),
+        screen=CompositeScreenUnderstanding(
+            VisionScreenUnderstanding(),
+            IrctcScreenUnderstanding(),
+        ),
         planner=IrctcTaskPlanner(),
-        grounding=PassthroughGrounding(default_action=GuidanceAction.CLICK),
+        grounding=SemanticTargetGrounding(default_action=GuidanceAction.CLICK),
         guidance=IrctcGuidanceGenerator(),
         verifier=IrctcVerifier(),
     )
@@ -73,9 +80,12 @@ def _generic_bundle() -> TutoringScenario:
         id="generic",
         name="Generic tutoring",
         match=lambda _g: True,
-        screen=GenericScreenUnderstanding(),
+        screen=CompositeScreenUnderstanding(
+            VisionScreenUnderstanding(),
+            GenericScreenUnderstanding(),
+        ),
         planner=GenericTaskPlanner(),
-        grounding=PassthroughGrounding(default_action=GuidanceAction.WAIT),
+        grounding=SemanticTargetGrounding(default_action=GuidanceAction.WAIT),
         guidance=GenericGuidanceGenerator(),
         verifier=GenericVerifier(),
     )

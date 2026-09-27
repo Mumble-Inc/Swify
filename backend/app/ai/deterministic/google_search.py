@@ -44,7 +44,9 @@ def google_search_steps() -> list[TaskStep]:
     ]
 
 
-class GoogleSearchScreenUnderstanding:
+class GoogleSearchFallbackScreenUnderstanding:
+    """Deterministic fallback when no screenshot is available (demo / regression)."""
+
     async def analyze_frame(self, image_ref: str, context: dict) -> dict:
         step_id = context.get("step_id", "step-1")
         if step_id == "step-2":
@@ -59,6 +61,7 @@ class GoogleSearchScreenUnderstanding:
                 ],
                 "image_ref": image_ref,
                 "scenario": "google_search",
+                "source": "deterministic_fallback",
                 "stub": False,
             }
         return {
@@ -72,8 +75,13 @@ class GoogleSearchScreenUnderstanding:
             ],
             "image_ref": image_ref,
             "scenario": "google_search",
+            "source": "deterministic_fallback",
             "stub": False,
         }
+
+
+# Backward-compatible alias for imports/tests
+GoogleSearchScreenUnderstanding = GoogleSearchFallbackScreenUnderstanding
 
 
 class GoogleSearchTaskPlanner:
@@ -98,49 +106,35 @@ class GoogleSearchGuidanceGenerator:
         understanding: dict | None,
         grounded: GroundedTarget | None = None,
     ) -> GuidanceInstruction:
-        bounds = SEARCH_BOX_BOUNDS
-        action = GuidanceAction.CLICK
-        instruction = step.description or step.title
-
-        if understanding and understanding.get("elements"):
-            el = understanding["elements"][0]
-            b = el.get("bounds", {})
-            bounds = TargetBounds(
-                x=int(b.get("x", bounds.x)),
-                y=int(b.get("y", bounds.y)),
-                width=int(b.get("width", bounds.width)),
-                height=int(b.get("height", bounds.height)),
-            )
-            role = el.get("role", "")
-            if role == "search_button":
-                action = GuidanceAction.CLICK
-                instruction = "Click the Google Search button"
-            elif role == "search_box":
-                action = GuidanceAction.CLICK
-                instruction = "Click the Google search box"
+        from app.ai.guidance_common import guidance_from_grounded
 
         if step.id == "step-1":
             instruction = "Click the Google search box"
-            action = GuidanceAction.CLICK
         elif step.id == "step-2":
             instruction = "Press Enter or click Google Search to run your query"
-            action = GuidanceAction.CLICK
-            if understanding and understanding.get("elements"):
-                if understanding["elements"][0].get("role") == "search_button":
-                    bounds = SEARCH_BUTTON_BOUNDS
+        else:
+            instruction = step.description or step.title
 
         if grounded and grounded.bounds:
-            bounds = grounded.bounds
-            if grounded.description:
-                instruction = instruction or grounded.description
-        return GuidanceInstruction(
-            step_id=step.id,
+            return guidance_from_grounded(
+                step,
+                grounded,
+                instruction=instruction,
+                fallback_action=GuidanceAction.CLICK,
+            )
+
+        # No vision/fallback bounds — text-only guide (no hardcoded coordinates)
+        return guidance_from_grounded(
+            step,
+            GroundedTarget(
+                step_id=step.id,
+                description=step.title,
+                action=GuidanceAction.CLICK,
+                bounds=None,
+                confidence=0.0,
+            ),
             instruction=instruction,
-            target=bounds,
-            target_description=grounded.description if grounded else step.title,
-            action=action,
-            wait_for="user_action",
-            coordinate_space="virtual_screen_primary",
+            fallback_action=GuidanceAction.CLICK,
         )
 
 

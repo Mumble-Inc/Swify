@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from app.ai.protocols import GuidanceGenerator, TaskPlanner, Verifier
 from app.schemas.common import (
+    GroundedTarget,
     GuidanceAction,
     GuidanceInstruction,
     StepStatus,
@@ -43,16 +44,18 @@ class GenericGuidanceGenerator:
         self,
         step: TaskStep,
         understanding: dict | None,
-        grounded: dict | None = None,
+        grounded: GroundedTarget | None = None,
     ) -> GuidanceInstruction:
-        return GuidanceInstruction(
-            step_id=step.id,
+        from app.ai.guidance_common import guidance_from_grounded
+
+        action = GuidanceAction.WAIT
+        if grounded and grounded.action:
+            action = grounded.action
+        return guidance_from_grounded(
+            step,
+            grounded,
             instruction=step.description or step.title,
-            target=None,
-            target_description=step.title,
-            action=GuidanceAction.WAIT,
-            wait_for="user_action",
-            coordinate_space="virtual_screen_primary",
+            fallback_action=action,
         )
 
 
