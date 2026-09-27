@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from app.ai.protocols import GuidanceGenerator, ScreenUnderstanding, TaskPlanner, Verifier
 from app.schemas.common import (
+    GroundedTarget,
     GuidanceAction,
     GuidanceInstruction,
     StepStatus,
@@ -69,27 +70,31 @@ class StubGuidanceGenerator:
         self,
         step: TaskStep,
         understanding: dict | None,
+        grounded: GroundedTarget | None = None,
     ) -> GuidanceInstruction:
-        bounds = TargetBounds(x=420, y=310, width=180, height=45)
-        if understanding and understanding.get("elements"):
+        bounds = None
+        if grounded and grounded.bounds:
+            bounds = grounded.bounds
+        elif understanding and understanding.get("elements"):
             el = understanding["elements"][0]
             b = el.get("bounds", {})
-            bounds = TargetBounds(
-                x=int(b.get("x", 420)),
-                y=int(b.get("y", 310)),
-                width=int(b.get("width", 180)),
-                height=int(b.get("height", 45)),
-            )
+            if b:
+                bounds = TargetBounds(
+                    x=int(b.get("x", 0)),
+                    y=int(b.get("y", 0)),
+                    width=int(b.get("width", 0)),
+                    height=int(b.get("height", 0)),
+                )
         action = GuidanceAction.TYPE if "search" in step.title.lower() else GuidanceAction.CLICK
         instruction = step.description or step.title
-        if step.id == "step-1" and "search" in instruction.lower():
-            instruction = "Click the search box"
         return GuidanceInstruction(
             step_id=step.id,
             instruction=instruction,
             target=bounds,
+            target_description=grounded.description if grounded else step.title,
             action=action,
             wait_for="user_action",
+            coordinate_space="virtual_screen_primary",
         )
 
 

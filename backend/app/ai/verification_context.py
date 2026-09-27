@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from app.ai.scenarios import scenario_for_goal
+from app.ai.scenarios.registry import scenario_id_for_goal
 from app.schemas.common import UserActionEvent, VerificationRequest
 from app.storage.sqlite import SqliteStore
 
@@ -25,6 +25,6 @@ def enrich_verification_request(
             **request.context,
             "events": events_to_context_dicts(store.list_events(task_id)),
             "goal": goal,
-            "scenario": scenario_for_goal(goal),
+            "scenario": scenario_id_for_goal(goal),
         },
     )

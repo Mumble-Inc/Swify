@@ -2,8 +2,14 @@
 
 from __future__ import annotations
 
-from app.ai.scenarios import GOOGLE_SEARCH_SCENARIO, is_google_search_demo
+from app.ai.scenario_ids import GOOGLE_SEARCH_SCENARIO
+
+
+def is_google_search_demo(goal: str) -> bool:
+    lowered = goal.lower()
+    return "google" in lowered and "search" in lowered
 from app.schemas.common import (
+    GroundedTarget,
     GuidanceAction,
     GuidanceInstruction,
     StepStatus,
@@ -90,6 +96,7 @@ class GoogleSearchGuidanceGenerator:
         self,
         step: TaskStep,
         understanding: dict | None,
+        grounded: GroundedTarget | None = None,
     ) -> GuidanceInstruction:
         bounds = SEARCH_BOX_BOUNDS
         action = GuidanceAction.CLICK
@@ -122,12 +129,18 @@ class GoogleSearchGuidanceGenerator:
                 if understanding["elements"][0].get("role") == "search_button":
                     bounds = SEARCH_BUTTON_BOUNDS
 
+        if grounded and grounded.bounds:
+            bounds = grounded.bounds
+            if grounded.description:
+                instruction = instruction or grounded.description
         return GuidanceInstruction(
             step_id=step.id,
             instruction=instruction,
             target=bounds,
+            target_description=grounded.description if grounded else step.title,
             action=action,
             wait_for="user_action",
+            coordinate_space="virtual_screen_primary",
         )
 
 
@@ -170,6 +183,8 @@ class GoogleSearchVerifier:
                     if ok
                     else "Click or type in the search box before verifying step 1."
                 ),
+                expected_action="click or type in search box",
+                observed_action=_describe_events(step_events),
                 details={
                     "scenario": GOOGLE_SEARCH_SCENARIO,
                     "event_count": len(step_events),
@@ -187,6 +202,8 @@ class GoogleSearchVerifier:
                     if ok
                     else "Press Enter or click Google Search before verifying step 2."
                 ),
+                expected_action="press Enter or submit search",
+                observed_action=_describe_events(step_events),
                 details={
                     "scenario": GOOGLE_SEARCH_SCENARIO,
                     "event_count": len(step_events),
@@ -200,6 +217,13 @@ class GoogleSearchVerifier:
             message=f"Unknown step for Google search scenario: {request.step_id}",
             details={"scenario": GOOGLE_SEARCH_SCENARIO},
         )
+
+
+def _describe_events(step_events: list[dict]) -> str:
+    if not step_events:
+        return "none"
+    last = step_events[-1]
+    return str(last.get("type", "action"))
 
 
 def _step_one_satisfied(step_events: list[dict], context: dict) -> bool:

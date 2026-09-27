@@ -1,44 +1,35 @@
-"""Route AI protocol implementations by tutoring scenario."""
+"""Route tutoring scenarios by user goal."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-from app.ai.deterministic.google_search import (
-    GoogleSearchGuidanceGenerator,
-    GoogleSearchScreenUnderstanding,
-    GoogleSearchTaskPlanner,
-    GoogleSearchVerifier,
-)
+from app.ai.grounding import TargetGrounding
 from app.ai.protocols import GuidanceGenerator, ScreenUnderstanding, TaskPlanner, Verifier
-from app.ai.scenarios import is_google_search_demo
-from app.ai.stubs import StubGuidanceGenerator, StubScreenUnderstanding, StubTaskPlanner, StubVerifier
+from app.ai.scenarios.registry import resolve_scenario
 
 
 @dataclass(frozen=True)
 class AIBundle:
+    scenario_id: str
     screen: ScreenUnderstanding
     planner: TaskPlanner
+    grounding: TargetGrounding
     guidance: GuidanceGenerator
     verifier: Verifier
 
 
 def bundle_for_goal(goal: str) -> AIBundle:
-    if is_google_search_demo(goal):
-        return AIBundle(
-            screen=GoogleSearchScreenUnderstanding(),
-            planner=GoogleSearchTaskPlanner(),
-            guidance=GoogleSearchGuidanceGenerator(),
-            verifier=GoogleSearchVerifier(),
-        )
+    scenario = resolve_scenario(goal)
     return AIBundle(
-        screen=StubScreenUnderstanding(),
-        planner=StubTaskPlanner(),
-        guidance=StubGuidanceGenerator(),
-        verifier=StubVerifier(),
+        scenario_id=scenario.id,
+        screen=scenario.screen,
+        planner=scenario.planner,
+        grounding=scenario.grounding,
+        guidance=scenario.guidance,
+        verifier=scenario.verifier,
     )
 
 
 def default_ai_bundle() -> AIBundle:
-    """Default when no goal is available (tests); uses generic stubs."""
     return bundle_for_goal("")
