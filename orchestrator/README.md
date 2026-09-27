@@ -2,7 +2,7 @@
 
 Development tooling that will automate **building Swify itself**: planning work, delegating implementation, running tests, reviewing diffs, and iterating against this repository.
 
-This package is **not** part of the Swify product runtime. It does not ship to end users and must not be imported by `apps/desktop`, `backend`, or `shared`. The orchestrator reads and modifies the repo as an external operator.
+This package is **not** part of the Swify product runtime. It does not ship to end users and must not be imported by `frontend`, `backend`, or `shared`. The orchestrator reads and modifies the repo as an external operator.
 
 ## Planned capabilities
 

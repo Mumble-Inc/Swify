@@ -52,7 +52,7 @@ Authentication, rate limiting, and production deployment are out of scope for th
 
 ## Frontend / backend boundary
 
-- **Frontend (`apps/desktop/`):** overlay UI, WebSocket client, user action capture, optional screen capture hooks.
+- **Frontend (`frontend/`):** overlay UI, WebSocket client, user action capture, optional screen capture hooks.
 - **Backend (`backend/`):** task loop orchestration, structured `GuidanceInstruction`, verification results.
 - **Not in runtime path:** `orchestrator/` (repo build tooling only).
 

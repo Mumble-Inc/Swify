@@ -43,7 +43,7 @@ verify the result, and continue.
 
 ## Frontend / desktop
 
-Own `apps/desktop/` (Tauri + React + TypeScript): the desktop interface and visual guidance layer.
+Own `frontend/` (Tauri + React + TypeScript): the desktop interface and visual guidance layer.
 
 - Transparent / overlay window, positioning, and user interaction
 - Overlay rendering: circles, arrows, highlights, spotlights, animated cursor/finger, instruction text

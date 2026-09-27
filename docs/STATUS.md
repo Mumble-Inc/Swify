@@ -5,7 +5,7 @@
 - **Current goal:** Desktop overlay PoC (frontend) + tutoring API (backend)
 - **Completed:**
   - Repository and architecture initialization
-  - Desktop Tauri + React shell under `apps/desktop/` (frontend workstream)
+  - Desktop Tauri + React shell under `frontend/` (frontend workstream)
   - Backend MVP API + WebSocket under `backend/` (backend workstream, branch `backend/Sai`)
 - **Next:**
   - Frontend: overlay rendering against backend contracts

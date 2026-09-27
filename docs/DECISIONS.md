@@ -36,7 +36,7 @@ Recorded architectural and product choices for Swify.
 
 **Decision:** **AI reasoning** and **visual rendering** must remain **separate**.
 
-**Rationale:** Enables parallel development, clearer testing, and swapping models or overlay engines without cross-contamination. Aligns with modular repo layout (`shared/` contracts, isolated `apps/desktop` overlay vs backend AI).
+**Rationale:** Enables parallel development, clearer testing, and swapping models or overlay engines without cross-contamination. Aligns with modular repo layout (`shared/` contracts, isolated `frontend/` overlay vs backend AI).
 
 **Status:** Accepted (initial MVP)
 
@@ -96,7 +96,7 @@ Recorded architectural and product choices for Swify.
 
 ## Parallel workstreams (frontend / backend)
 
-**Decision:** **Frontend** owns `apps/desktop/` (Tauri/React/overlay). **Backend** owns `backend/` and API contracts documented in `shared/README.md`.
+**Decision:** **Frontend** owns `frontend/` (Tauri/React/overlay). **Backend** owns `backend/` and API contracts documented in `shared/README.md`.
 
 **Rationale:** Independent development per `AGENTS.md`; orchestrator remains dev-only and must not implement product features.
 

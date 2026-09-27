@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-capture-monitor"
+description = "Allows capture_monitor to take an in-memory screenshot of a display."
+commands.allow = ["capture_monitor"]

@@ -105,6 +105,20 @@ pytest
 }
 ```
 
+**`target` bounds (`TargetBounds`):** `{ "x", "y", "width", "height" }` on `GuidanceInstruction` and in WS `guide` payloads.
+
+### Screen coordinates (MVP assumption)
+
+This section documents how **`target.x`**, **`target.y`**, **`target.width`**, and **`target.height`** are interpreted today. It is the **current MVP assumption**, not a permanent contract. Multi-monitor and non-100% scaling may require revisiting this later (for example by adding an explicit `coordinate_space` or `monitor_id` field).
+
+**Coordinate system:** Values are in **OS virtual-desktop / screen-space** coordinates — **physical pixel** positions on the actual display(s). They are **not** relative to a captured screenshot, a cropped region, or an application window. Origin **(0, 0)** is the top-left of the **primary** monitor. Monitors placed to the left or above the primary can use **negative** `x` or `y`.
+
+**Multi-monitor:** For the MVP, only the **primary display** is officially supported. Behavior when the target lies on a secondary monitor is **not guaranteed**.
+
+**DPI / scaling:** For the MVP, only **100% display scaling** is officially supported on the backend side. The backend does **not** adjust coordinates for Windows display scaling (125%, 150%, etc.). Any DPI correction is the **desktop client’s** responsibility (it knows the local `scaleFactor` and overlay geometry).
+
+**Consumer responsibility:** The desktop client must convert these virtual-desktop coordinates into its own window/CSS space (including any physical-to-logical conversion) before drawing a highlight. The backend does **not** know the overlay window’s position or the display’s scale factor.
+
 Errors: **400/404** with body `{ "detail": string }`.
 
 ### Examples
@@ -201,6 +215,8 @@ Example:
 
 ## Frontend integration checklist
 
+Desktop client implementation: [`../frontend/`](../frontend/) (`frontend/README.md`). Configure `VITE_SWIFY_API_URL` if the backend is not on `http://127.0.0.1:8000`.
+
 1. `POST /api/v1/sessions` → keep `session_id`
 2. Open WebSocket `/ws/{session_id}`
 3. `POST /api/v1/tasks` with goal
@@ -236,4 +252,4 @@ backend/
   tests/
 ```
 
-Ownership: **backend workstream**. Do not put product logic in `orchestrator/` or `apps/desktop/`.
+Ownership: **backend workstream**. Do not put product logic in `orchestrator/` or `frontend/`.
