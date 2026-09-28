@@ -1,1 +1,4 @@
 .worktrees/
+.env
+frontend/.env
+cursor-rules/

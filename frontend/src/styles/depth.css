@@ -1,0 +1,510 @@
+/*
+ * Layered glass + subtle neumorphic depth.
+ * Marketing: [data-theme="marketing"]
+ * Product: :root tokens + .glass-*--product modifiers
+ */
+
+/* --- Ambient atmosphere ------------------------------------------------ */
+
+.ambient-background {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+[data-theme="marketing"] .ambient-background {
+  background: rgba(247, 248, 250, 0.72);
+}
+
+.ambient-background__layer {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(88px);
+  will-change: transform;
+}
+
+[data-theme="marketing"] .ambient-background__layer--a {
+  width: min(100vw, 780px);
+  height: min(70vw, 520px);
+  top: 42%;
+  left: -18%;
+  background: radial-gradient(
+    ellipse at 30% 40%,
+    var(--ambient-blob-b) 0%,
+    transparent 68%
+  );
+  opacity: 0.5;
+}
+
+[data-theme="marketing"] .ambient-background__layer--b {
+  width: min(90vw, 640px);
+  height: min(65vw, 480px);
+  top: 28%;
+  right: -24%;
+  background: radial-gradient(
+    ellipse at 60% 50%,
+    var(--ambient-blob-c) 0%,
+    transparent 70%
+  );
+  opacity: 0.45;
+}
+
+[data-theme="marketing"] .ambient-background__layer--c {
+  width: min(110vw, 820px);
+  height: min(70vw, 520px);
+  bottom: -12%;
+  left: 10%;
+  background: radial-gradient(
+    ellipse at 50% 50%,
+    var(--ambient-blob-a) 0%,
+    transparent 72%
+  );
+  opacity: 1;
+}
+
+[data-theme="marketing"] .m-section[data-tone="cool"]::before {
+  content: "";
+  position: absolute;
+  inset: -20% -10%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 80% 50% at 70% 20%,
+    rgba(255, 255, 255, 0.5) 0%,
+    transparent 65%
+  );
+  filter: blur(40px);
+  opacity: 0.6;
+}
+
+[data-theme="marketing"] .m-section[data-tone="warm"]::before {
+  content: "";
+  position: absolute;
+  inset: -15% -5%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 70% 45% at 20% 60%,
+    rgba(14, 15, 18, 0.035) 0%,
+    transparent 70%
+  );
+  filter: blur(48px);
+}
+
+/* --- Marketing glass levels -------------------------------------------- */
+
+[data-theme="marketing"] .glass-ambient {
+  background: var(--glass-ambient-fill);
+  border: var(--border-width-hairline) solid var(--glass-ambient-border);
+  box-shadow: var(--shadow-glass-ambient);
+  backdrop-filter: blur(var(--blur-glass-ambient))
+    saturate(var(--saturate-glass-ambient));
+  -webkit-backdrop-filter: blur(var(--blur-glass-ambient))
+    saturate(var(--saturate-glass-ambient));
+}
+
+[data-theme="marketing"] .glass-floating {
+  background: var(--glass-floating-fill);
+  border: var(--border-width-hairline) solid var(--glass-floating-border);
+  box-shadow: var(--shadow-glass-floating);
+  backdrop-filter: blur(var(--blur-glass-floating))
+    saturate(var(--saturate-glass-floating));
+  -webkit-backdrop-filter: blur(var(--blur-glass-floating))
+    saturate(var(--saturate-glass-floating));
+  transition:
+    box-shadow var(--duration-ui),
+    background-color var(--duration-ui),
+    transform var(--duration-ui);
+}
+
+/* Fixed header: frosted gradient veil (blur + fade downward) */
+[data-theme="marketing"] .m-header__fade {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: calc(var(--header-height) + 36px);
+  pointer-events: none;
+  backdrop-filter: blur(var(--header-blur)) saturate(var(--header-saturate));
+  -webkit-backdrop-filter: blur(var(--header-blur)) saturate(var(--header-saturate));
+  background: linear-gradient(
+    to bottom,
+    var(--header-fade-top) 0%,
+    var(--header-fade-mid) 52%,
+    var(--header-fade-bottom) 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    to bottom,
+    black 0%,
+    black 58%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(to bottom, black 0%, black 58%, transparent 100%);
+}
+
+[data-theme="marketing"] .m-header__bar {
+  position: relative;
+  z-index: 1;
+}
+
+[data-theme="marketing"] .glass-reflective {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: linear-gradient(
+    155deg,
+    var(--glass-reflect-top) 0%,
+    var(--glass-reflect-mid) 42%,
+    var(--glass-reflect-bottom) 100%
+  );
+  border: var(--border-width-hairline) solid var(--glass-reflect-border);
+  box-shadow: var(--shadow-glass-reflect);
+  backdrop-filter: blur(var(--blur-glass-reflect)) saturate(var(--saturate-glass-reflect));
+  -webkit-backdrop-filter: blur(var(--blur-glass-reflect))
+    saturate(var(--saturate-glass-reflect));
+  transition:
+    box-shadow var(--duration-ui),
+    transform var(--duration-ui);
+}
+
+[data-theme="marketing"] .glass-reflective::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: linear-gradient(
+    to bottom,
+    var(--glass-reflect-specular) 0%,
+    transparent 48%
+  );
+  pointer-events: none;
+}
+
+[data-theme="marketing"] .glass-reflective::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--glass-reflect-rim);
+  pointer-events: none;
+}
+
+[data-theme="marketing"] .glass-reflective:hover {
+  box-shadow: var(--shadow-glass-reflect-hover);
+}
+
+[data-theme="marketing"] .btn-glass.glass-reflective > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Header action visibility (override .btn-glass { display: inline-flex }) */
+[data-theme="marketing"] .m-header__menu {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  [data-theme="marketing"] .m-header__learn.glass-reflective,
+  [data-theme="marketing"] .m-header__download.btn-primary {
+    display: none;
+  }
+
+  [data-theme="marketing"] .m-header__menu.glass-reflective {
+    display: inline-flex;
+  }
+}
+
+@media (min-width: 768px) {
+  [data-theme="marketing"] .m-header__menu {
+    display: none;
+  }
+
+  [data-theme="marketing"] .m-header__learn.glass-reflective,
+  [data-theme="marketing"] .m-header__download.btn-primary {
+    display: inline-flex;
+  }
+}
+
+[data-theme="marketing"] .glass-elevated {
+  background: var(--glass-elevated-fill);
+  border: var(--border-width-hairline) solid var(--glass-elevated-border);
+  box-shadow: var(--shadow-glass-elevated);
+  backdrop-filter: blur(var(--blur-glass-elevated))
+    saturate(var(--saturate-glass-elevated));
+  -webkit-backdrop-filter: blur(var(--blur-glass-elevated))
+    saturate(var(--saturate-glass-elevated));
+}
+
+[data-theme="marketing"] .glass-control {
+  background: var(--glass-elevated-fill);
+  border: var(--border-width-hairline) solid var(--glass-elevated-border);
+  box-shadow: var(--shadow-glass-elevated);
+  backdrop-filter: blur(var(--blur-glass-elevated))
+    saturate(var(--saturate-glass-elevated));
+  -webkit-backdrop-filter: blur(var(--blur-glass-elevated))
+    saturate(var(--saturate-glass-elevated));
+  transition:
+    background-color var(--duration-ui),
+    box-shadow var(--duration-ui),
+    transform var(--duration-ui);
+}
+
+[data-theme="marketing"] .glass-control:hover {
+  background: var(--glass-active-fill);
+  box-shadow: var(--neumorphic-raised);
+}
+
+[data-theme="marketing"] .glass-icon {
+  display: grid;
+  place-items: center;
+  width: var(--size-icon-field);
+  height: var(--size-icon-field);
+  border-radius: var(--radius-pill);
+  background: var(--glass-floating-fill);
+  border: var(--border-width-hairline) solid var(--glass-floating-border);
+  box-shadow: var(--shadow-glass-icon);
+  backdrop-filter: blur(var(--blur-glass-icon)) saturate(var(--saturate-glass-icon));
+  -webkit-backdrop-filter: blur(var(--blur-glass-icon))
+    saturate(var(--saturate-glass-icon));
+  color: var(--color-ink);
+}
+
+[data-theme="marketing"] .neumorphic-raised {
+  box-shadow: var(--neumorphic-raised);
+}
+
+[data-theme="marketing"] .neumorphic-pressed,
+[data-theme="marketing"] .btn-primary:active {
+  box-shadow: var(--neumorphic-pressed);
+  transform: translateY(1px);
+}
+
+/* Legacy aliases */
+[data-theme="marketing"] .surface-glass-control {
+  background: var(--glass-elevated-fill);
+  border: var(--border-width-hairline) solid var(--glass-elevated-border);
+  box-shadow: var(--shadow-glass-elevated);
+  backdrop-filter: blur(var(--blur-glass-elevated))
+    saturate(var(--saturate-glass-elevated));
+  -webkit-backdrop-filter: blur(var(--blur-glass-elevated))
+    saturate(var(--saturate-glass-elevated));
+  transition:
+    background-color var(--duration-ui),
+    box-shadow var(--duration-ui);
+}
+
+[data-theme="marketing"] .surface-glass-control:hover {
+  background: var(--glass-active-fill);
+}
+
+[data-theme="marketing"] .surface-glass-card {
+  background: var(--glass-floating-fill);
+  border: var(--border-width-hairline) solid var(--glass-floating-border);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-glass-floating);
+  backdrop-filter: blur(var(--blur-glass-floating))
+    saturate(var(--saturate-glass-floating));
+  -webkit-backdrop-filter: blur(var(--blur-glass-floating))
+    saturate(var(--saturate-glass-floating));
+}
+
+[data-theme="marketing"] .surface-glass-strong {
+  border-radius: var(--radius-card);
+  box-shadow: var(--neumorphic-raised);
+}
+
+[data-theme="marketing"] .btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--size-control-header);
+  padding: 0 var(--space-4);
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--color-ink);
+  color: var(--color-ink-on-primary);
+  box-shadow: var(--shadow-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-control);
+  font-weight: 500;
+  line-height: 1.25;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    opacity var(--duration-ui),
+    box-shadow var(--duration-ui),
+    transform var(--duration-ui);
+}
+
+[data-theme="marketing"] .btn-primary:hover {
+  opacity: var(--opacity-primary-hover);
+}
+
+[data-theme="marketing"] .btn-glass {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-4);
+  min-height: var(--size-control-header);
+  padding: 0 var(--space-4);
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-size: var(--text-control);
+  font-weight: 500;
+  color: var(--color-ink);
+  cursor: pointer;
+  text-decoration: none;
+}
+
+/* Floating tab rail */
+[data-theme="marketing"] .glass-tabs {
+  display: inline-flex;
+  position: relative;
+  padding: 4px;
+  border-radius: var(--radius-pill);
+  gap: 2px;
+}
+
+[data-theme="marketing"] .glass-tabs.glass-floating {
+  padding: 5px;
+  backdrop-filter: blur(var(--blur-glass-floating))
+    saturate(var(--saturate-glass-floating));
+  -webkit-backdrop-filter: blur(var(--blur-glass-floating))
+    saturate(var(--saturate-glass-floating));
+}
+
+[data-theme="marketing"] .glass-tabs__tab {
+  position: relative;
+  z-index: 1;
+  padding: 8px 18px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--text-control);
+  font-weight: 500;
+  color: var(--color-muted);
+  cursor: pointer;
+  transition: color var(--duration-ui);
+}
+
+[data-theme="marketing"] .glass-tabs__tab[aria-selected="true"] {
+  color: var(--color-ink);
+}
+
+[data-theme="marketing"] .glass-tabs__indicator {
+  position: absolute;
+  z-index: 0;
+  top: 5px;
+  bottom: 5px;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--glass-active-fill);
+  border: var(--border-width-hairline) solid var(--glass-floating-border);
+  box-shadow: var(--shadow-glass-icon);
+  backdrop-filter: blur(var(--blur-glass-icon)) saturate(var(--saturate-glass-icon));
+  -webkit-backdrop-filter: blur(var(--blur-glass-icon))
+    saturate(var(--saturate-glass-icon));
+}
+
+@keyframes hero-rise {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+[data-theme="marketing"] .anim-hero-rise {
+  animation: hero-rise var(--duration-enter-hero) var(--ease-enter-hero) both;
+}
+
+[data-theme="marketing"] .anim-hero-rise--chip {
+  animation-delay: var(--delay-enter-hero-chip);
+}
+
+[data-theme="marketing"] .anim-hero-rise--h1 {
+  animation-delay: var(--delay-enter-hero-h1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="marketing"] .anim-hero-rise {
+    animation: none;
+  }
+
+  [data-theme="marketing"] .glass-floating:hover,
+  [data-theme="marketing"] .btn-primary:active {
+    transform: none;
+  }
+}
+
+/* --- Product lane ------------------------------------------------------ */
+
+.glass-elevated--product {
+  background: var(--product-glass-elevated-fill);
+  border: var(--border-width-hairline) solid var(--product-glass-border-soft);
+  box-shadow: var(--shadow-product-elevated);
+  backdrop-filter: blur(var(--blur-product-glass))
+    saturate(var(--saturate-product-glass));
+  -webkit-backdrop-filter: blur(var(--blur-product-glass))
+    saturate(var(--saturate-product-glass));
+}
+
+.glass-floating--product {
+  background: var(--product-glass-floating-fill);
+  border: var(--border-width-hairline) solid var(--product-glass-border-soft);
+  box-shadow: var(--shadow-product-floating);
+  backdrop-filter: blur(var(--blur-product-glass))
+    saturate(var(--saturate-product-glass));
+  -webkit-backdrop-filter: blur(var(--blur-product-glass))
+    saturate(var(--saturate-product-glass));
+}
+
+.glass-icon--product {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  margin: auto;
+  border-radius: var(--radius-pill);
+  background: rgba(255, 255, 255, 0.06);
+  border: var(--border-width-hairline) solid rgba(255, 255, 255, 0.08);
+  box-shadow: rgba(255, 255, 255, 0.1) 0 1px 0 inset,
+    rgba(0, 0, 0, 0.35) 0 8px 20px -10px;
+  backdrop-filter: blur(14px) saturate(1.4);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+}
+
+.neumorphic-raised--product {
+  box-shadow: var(--shadow-product-elevated);
+}
+
+.surface-product-panel {
+  background: var(--product-glass-elevated-fill);
+  border: var(--border-width-hairline) solid var(--product-glass-border-soft);
+  box-shadow: var(--shadow-product-elevated);
+  backdrop-filter: blur(var(--blur-product-glass))
+    saturate(var(--saturate-product-glass));
+  -webkit-backdrop-filter: blur(var(--blur-product-glass))
+    saturate(var(--saturate-product-glass));
+}
+
+.surface-product-inset-highlight::before {
+  content: "";
+  display: block;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 12%,
+    rgba(255, 255, 255, 0.12) 40%,
+    rgba(255, 255, 255, 0.18) 50%,
+    rgba(255, 255, 255, 0.1) 60%,
+    transparent 88%
+  );
+}

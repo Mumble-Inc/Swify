@@ -1,0 +1,7 @@
+# Public marketing site. The desktop app and tutoring API are not this host.
+# Replace PUBLIC_ORIGIN with the https origin before publishing the Sitemap line.
+User-agent: *
+Allow: /
+Disallow:
+
+Sitemap: PUBLIC_ORIGIN/sitemap.xml

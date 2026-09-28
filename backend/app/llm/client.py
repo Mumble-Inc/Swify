@@ -126,6 +126,7 @@ async def complete(
                     {"role": "user", "content": _user_content(prompt, image)},
                 ],
                 "temperature": temperature,
+                "max_tokens": settings.max_model_output_tokens,
             }
             try:
                 response = await client.post(CHAT_URL, json=payload, headers=headers)
@@ -144,6 +145,11 @@ async def complete(
 
             text = _extract_text(data)
             if text:
+                logger.info(
+                    "model_call model=%s elapsed_ms=%s",
+                    model,
+                    round((time.perf_counter() - started) * 1000, 2),
+                )
                 return LlmResult(
                     text=text,
                     model=model,

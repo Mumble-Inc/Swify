@@ -43,6 +43,22 @@ class Settings(BaseSettings):
     model_fallbacks: str = ""
     model_timeout_seconds: float = 25.0
 
+    #: In-process limits. They reset when the process restarts and are not shared
+    #: across multiple servers. There are no user accounts to quota against.
+    rate_session_per_minute: int = 60
+    rate_lesson_per_minute: int = 30
+    rate_read_per_minute: int = 180
+    rate_ws_per_minute: int = 30
+    lessons_per_ip_per_day: int = 200
+    #: Reject larger HTTP bodies before they are parsed. Screenshot bytes are files,
+    #: not JSON, so this covers goals and accessibility trees.
+    max_http_body_bytes: int = 2_000_000
+    #: Caps model output. The planner and vision fallback both expect a short JSON object.
+    max_model_output_tokens: int = 1024
+    #: When true, the client IP is the first X-Forwarded-For hop. Leave false
+    #: unless a trusted proxy is actually in front of this process.
+    trust_proxy: bool = False
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]

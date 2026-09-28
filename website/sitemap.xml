@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Replace every PUBLIC_ORIGIN with the real https origin before publishing. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>PUBLIC_ORIGIN/</loc>
+  </url>
+  <url>
+    <loc>PUBLIC_ORIGIN/privacy/</loc>
+  </url>
+  <url>
+    <loc>PUBLIC_ORIGIN/terms/</loc>
+  </url>
+</urlset>

@@ -52,6 +52,13 @@ async def session_ws(
         await websocket.close(code=4404)
         return
 
+    gate = websocket.app.state.rate_gate
+    client = websocket.scope.get("client")
+    ip = client[0] if client else "unknown"
+    if not gate.allow_ws(str(ip)):
+        await websocket.close(code=4429)
+        return
+
     await ws_manager.connect(session_id, websocket)
     await ws_manager.send(
         websocket,

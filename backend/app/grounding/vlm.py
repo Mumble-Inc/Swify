@@ -12,13 +12,13 @@ those either come from Accessibility or are not needed.
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 
 from app.domain.coordinates import screenshot_to_logical_global
 from app.domain.observation import Observation
 from app.domain.plan import TargetQuery
 from app.grounding.engine import Candidate
 from app.grounding.evidence import Evidence
+from app.http.frames import frame_file
 from app.llm import client as llm
 from app.llm.json_output import parse_json_object
 from app.schemas.common import TargetBounds
@@ -42,18 +42,18 @@ If the control is not visible, reply {"found": false}."""
 
 
 def _read_frame(path: str) -> bytes | None:
-    if not path:
+    frame = frame_file(path)
+    if frame is None:
+        if path:
+            logger.warning("frame path rejected")
         return None
-    frame = Path(path)
     try:
-        if not frame.is_file():
-            return None
         if frame.stat().st_size > MAX_FRAME_BYTES:
             logger.warning("frame %s exceeds size limit", frame.name)
             return None
         return frame.read_bytes()
     except OSError as exc:
-        logger.warning("cannot read frame: %s", exc)
+        logger.warning("cannot read frame: %s", type(exc).__name__)
         return None
 
 

@@ -6,9 +6,13 @@
   max-width: 360px;
   padding: 11px 14px 11px 12px;
   border-radius: 14px;
-  background: var(--ink-850);
-  border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-md), 0 0 0 1px rgba(47, 107, 255, 0.12);
+  background: var(--product-glass-floating-fill);
+  border: var(--border-width-hairline) solid var(--product-glass-border-soft);
+  box-shadow: var(--shadow-product-floating);
+  backdrop-filter: blur(var(--blur-product-glass))
+    saturate(var(--saturate-product-glass));
+  -webkit-backdrop-filter: blur(var(--blur-product-glass))
+    saturate(var(--saturate-product-glass));
   pointer-events: none;
 }
 

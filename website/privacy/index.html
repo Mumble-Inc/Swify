@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Privacy — Swify</title>
+    <meta
+      name="description"
+      content="What this build of Swify processes: the frontmost window, an optional screenshot, and the goal you type. No accounts."
+    />
+    <link rel="canonical" href="PUBLIC_ORIGIN/privacy/" />
+    <meta property="og:title" content="Privacy — Swify" />
+    <meta
+      property="og:description"
+      content="What this build of Swify processes on your Mac, and what is not claimed."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="PUBLIC_ORIGIN/privacy/" />
+    <meta property="og:image" content="PUBLIC_ORIGIN/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Privacy — Swify" />
+    <meta name="twitter:description" content="What this build of Swify processes, and what is not claimed." />
+    <meta name="twitter:image" content="PUBLIC_ORIGIN/og.png" />
+    <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="../styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="../">Swify</a>
+      <a class="top-link" href="../">Home</a>
+    </header>
+    <main class="legal">
+      <h1>Privacy</h1>
+      <p>
+        This note describes the behavior in this repository. It is not a certification and it is
+        not legal advice. Bracketed items are unknown.
+      </p>
+      <h2>Accounts</h2>
+      <p>This build has no accounts, passwords, payments, or analytics cookies.</p>
+      <h2>On your Mac</h2>
+      <p>
+        The desktop app reads the frontmost window through macOS Accessibility so it can point at
+        the next control. That reading is handled by the tutoring process on the same computer. A
+        screenshot file is written only when Accessibility cannot describe the window.
+      </p>
+      <h2>Sent to a model</h2>
+      <p>
+        If an OpenRouter API key is configured, some goals and, when needed, a screenshot may be
+        sent to that provider. If no key is configured, those calls are skipped. This page does
+        not claim how long a provider keeps a frame.
+      </p>
+      <h2>Kept by Swify</h2>
+      <p>
+        The goal you type and the lesson state are held in memory until the tutoring process
+        exits. There is no database in this build and no published retention period. Logs may
+        include error types. They are not supposed to include API keys.
+      </p>
+      <h2>Not stated here</h2>
+      <p>[Legal entity], [contact email], and [how to ask for deletion] are not in the repository.</p>
+    </main>
+  </body>
+</html>

@@ -18,3 +18,4 @@ Working macOS product: command bar, overlay guidance, Accessibility grounding, s
 - Windows / Linux
 - Cloud accounts, auth, or billing
 - Automatically performing the user's task (by design)
+- A published macOS download. `website/` is the static page; the button stays inactive until `MACOS_DOWNLOAD_URL` in `website/site.js` points at a release file.

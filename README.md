@@ -35,6 +35,7 @@ Bundle identifier: `com.swify.app`. Signing is ad-hoc (`signingIdentity: "-"`). 
 | `orchestrator/` | Local multi-agent control plane for development. **Not** part of the product runtime. |
 | `apps/desktop/` | Earlier Tauri scaffold. Not the shipping app; `frontend/` is. |
 | `shared/` | Notes on the client/server boundary. Runtime contracts live in `backend/app/schemas/` and `frontend/src/api/types.ts`. |
+| `website/` | Public download page. Static HTML. Not part of the desktop or tutoring runtime. |
 
 ## Stack
 

@@ -24,6 +24,10 @@ A goal that cannot be planned fails with a message the user can act on. The prod
 
 Swify never clicks, types, submits, or navigates. The user does.
 
+## Limits stay in the tutoring process
+
+There are no accounts and no database. Request budgets, the daily lesson cap, and the HTTP body cap are in-memory counters on that process. They are not a shared quota store. Screenshot reads are limited to the frames directory the desktop app writes.
+
 ## Tutoring process is part of the app
 
 The bundled `.app` starts its own FastAPI process. The webview does not assume a developer `uvicorn` is running on port 8000.

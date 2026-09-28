@@ -1,37 +1,21 @@
 .command {
-  margin: 10px 16px;
-  border-radius: 20px;
-  background: var(--ink-850);
-  border: 1px solid var(--line-strong);
-  box-shadow: var(--shadow-lg);
+  margin: 14px 18px;
+  border-radius: var(--radius-command);
   overflow: hidden;
-}
-
-.command::before {
-  content: "";
-  display: block;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 8%,
-    rgba(47, 107, 255, 0.85) 28%,
-    rgba(47, 211, 239, 0.7) 50%,
-    rgba(138, 108, 255, 0.55) 72%,
-    transparent 92%
-  );
+  border: none;
 }
 
 .command__layout {
   display: grid;
   grid-template-columns: 64px 1fr;
-  min-height: 108px;
+  min-height: 104px;
 }
 
 .command__jewel {
   display: grid;
   place-items: center;
-  background: linear-gradient(180deg, var(--ink-750), var(--ink-850));
-  border-right: 1px solid var(--line);
+  background: transparent;
+  border: none;
 }
 
 .command__main {
@@ -44,7 +28,7 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  padding: 18px 18px 10px 16px;
+  padding: 16px 18px 8px 12px;
 }
 
 .command__input {
@@ -82,8 +66,9 @@
   min-width: 26px;
   padding: 3px 0;
   border-radius: var(--radius-sm);
-  background: rgba(153, 178, 255, 0.08);
-  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  border: var(--border-width-hairline) solid var(--product-glass-border-soft);
+  box-shadow: rgba(255, 255, 255, 0.08) 0 1px 0 inset;
   font-family: var(--font);
   font-size: var(--text-sm);
   text-align: center;
@@ -93,28 +78,37 @@
 .command__stop {
   padding: 4px 10px;
   border-radius: var(--radius-full);
-  background: transparent;
-  border: 1px solid rgba(255, 107, 122, 0.35);
+  background: rgba(255, 107, 122, 0.08);
+  border: var(--border-width-hairline) solid rgba(255, 107, 122, 0.28);
   font-family: inherit;
   font-size: var(--text-sm);
   font-weight: var(--weight-medium);
   color: var(--red-400);
   cursor: pointer;
+  box-shadow: rgba(255, 255, 255, 0.06) 0 1px 0 inset;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 
 .command__stop:hover {
-  background: rgba(255, 107, 122, 0.12);
+  background: rgba(255, 107, 122, 0.14);
+}
+
+.command__stop:active {
+  transform: translateY(1px);
 }
 
 .command__progress {
   padding: 4px 9px;
   border-radius: var(--radius-full);
-  background: rgba(47, 107, 255, 0.16);
-  border: 1px solid rgba(47, 107, 255, 0.32);
+  background: rgba(47, 107, 255, 0.14);
+  border: var(--border-width-hairline) solid rgba(47, 107, 255, 0.28);
   font-size: var(--text-sm);
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
   color: var(--blue-300);
+  box-shadow: rgba(255, 255, 255, 0.06) 0 1px 0 inset;
 }
 
 .command__progress span {
@@ -126,7 +120,7 @@
   display: flex;
   align-items: center;
   min-height: 44px;
-  padding: 0 18px 14px 16px;
+  padding: 0 18px 14px 12px;
 }
 
 .command__principle,
@@ -162,26 +156,30 @@
 .command__example {
   padding: 5px 10px;
   border-radius: var(--radius-full);
-  background: rgba(153, 178, 255, 0.05);
-  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  border: var(--border-width-hairline) solid var(--product-glass-border-soft);
+  box-shadow: rgba(255, 255, 255, 0.06) 0 1px 0 inset;
   font-family: inherit;
   font-size: 12px;
   color: var(--text-dim);
   cursor: pointer;
   transition:
     background var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
+    color var(--duration-fast) var(--ease-out),
+    transform var(--duration-fast) var(--ease-out);
 }
 
 .command__example:hover {
-  background: rgba(47, 107, 255, 0.14);
-  border-color: rgba(47, 107, 255, 0.36);
+  background: rgba(47, 107, 255, 0.12);
   color: var(--text);
 }
 
+.command__example:active {
+  transform: translateY(1px);
+}
+
 .command__permissions {
-  padding: 0 18px 14px 16px;
+  padding: 0 18px 14px 12px;
   display: flex;
   flex-direction: column;
   gap: 6px;

@@ -1,0 +1,21 @@
+/*
+ * Utilities for shadcn-style components only.
+ * Preflight is omitted so it does not reset the overlay or marketing CSS.
+ * @source is limited to components/ui so other class names are not generated.
+ */
+@layer theme, base, components, utilities;
+
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+@source "../components/ui/**/*.tsx";
+
+@theme {
+  --color-primary: var(--color-ink, #0e0f12);
+  --color-background: var(--color-page, #f7f8fa);
+  --color-foreground: var(--color-ink, #0e0f12);
+  --color-border: var(--color-glass-border, rgba(15, 23, 42, 0.06));
+  --color-muted-foreground: var(--color-muted, #686d78);
+  /* Same value as --color-accent in tokens-marketing.css. Not a self-reference. */
+  --color-accent: #0a84ff;
+}

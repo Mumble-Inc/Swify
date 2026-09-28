@@ -117,14 +117,16 @@ export function CommandWindow() {
 
   return (
     <motion.div
-      className="command"
+      className="command glass-elevated--product neumorphic-raised--product surface-product-inset-highlight"
       initial={{ opacity: 0, y: -12, scale: 0.97 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       transition={{ type: "spring", stiffness: 480, damping: 32, mass: 0.55 }}
     >
       <div className="command__layout">
         <div className="command__jewel" aria-hidden>
-          <SwifyMark state={markFor(status.state)} size={36} />
+          <div className="glass-icon--product">
+            <SwifyMark state={markFor(status.state)} size={28} />
+          </div>
         </div>
 
         <div className="command__main">

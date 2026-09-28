@@ -2,24 +2,43 @@ import React from "react";
 import ReactDOM from "react-dom/client";
 
 import { CommandWindow } from "./windows/CommandWindow";
+import { LegalPage } from "./components/marketing/LegalPage";
+import { MarketingWindow } from "./windows/MarketingWindow";
 import { OverlayWindow } from "./windows/OverlayWindow";
 import { bindActivationShortcut } from "./platform/activation";
 import { isDesktop } from "./platform/tauri";
 import "./styles/tokens.css";
+import "./styles/tokens-marketing.css";
+import "./styles/depth.css";
+import "./styles/tailwind.css";
 
 /**
  * Both windows load this bundle and pick their view from the URL. `?window=overlay`
- * is the guidance surface; `?window=command` is the command bar.
+ * is the guidance surface; `?window=command` is the command bar; `?window=marketing`
+ * is the light marketing preview (browser dev).
  *
  * In a browser there is one page, so both views mount together and the command bar is
  * always visible — enough to develop the UI without the desktop shell.
  */
 
 const role = new URLSearchParams(window.location.search).get("window");
+const path = window.location.pathname.replace(/\/+$/, "") || "/";
 
 const root = ReactDOM.createRoot(document.getElementById("root")!);
 
-if (role === "command") {
+if (path === "/privacy" || path === "/terms") {
+  root.render(
+    <React.StrictMode>
+      <LegalPage page={path === "/privacy" ? "privacy" : "terms"} />
+    </React.StrictMode>,
+  );
+} else if (role === "marketing") {
+  root.render(
+    <React.StrictMode>
+      <MarketingWindow />
+    </React.StrictMode>,
+  );
+} else if (role === "command") {
   root.render(
     <React.StrictMode>
       <CommandWindow />

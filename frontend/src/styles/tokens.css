@@ -99,6 +99,28 @@
   --duration-fast: 120ms;
   --duration-base: 200ms;
   --duration-slow: 320ms;
+  --duration-ui: var(--duration-base);
+
+  /* Product lane — layered glass (dark monochrome + sparing accent) */
+  --product-glass-floating-fill: rgba(12, 18, 36, 0.55);
+  --product-glass-elevated-fill: rgba(16, 24, 48, 0.68);
+  --product-glass-fill: var(--product-glass-elevated-fill);
+  --product-glass-border: var(--line-strong);
+  --product-glass-border-soft: rgba(255, 255, 255, 0.07);
+  --shadow-product-floating: rgba(255, 255, 255, 0.07) 0 1px 0 inset,
+    rgba(0, 0, 0, 0.5) 0 20px 44px -24px;
+  --shadow-product-elevated: rgba(255, 255, 255, 0.11) 0 1px 0 inset,
+    rgba(255, 255, 255, 0.04) 0 -1px 0 inset,
+    rgba(0, 0, 0, 0.55) 0 28px 56px -22px,
+    rgba(0, 0, 0, 0.28) 0 10px 20px -14px;
+  --shadow-product-panel: var(--shadow-product-elevated);
+  --blur-product-glass: 24px;
+  --saturate-product-glass: 1.45;
+  --border-width-hairline: 1px;
+  --radius-card: 28px;
+  --radius-pill: 9999px;
+  --radius-bar: 26px;
+  --radius-command: 26px;
 }
 
 /* Motion communicates state, so it is reduced rather than removed: transitions

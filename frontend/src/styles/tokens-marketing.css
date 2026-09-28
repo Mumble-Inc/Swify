@@ -1,0 +1,189 @@
+/*
+ * Light marketing lane — semantic tokens + iOS-style glass depth levels.
+ * Active when `data-theme="marketing"` is set on `<html>`.
+ */
+
+[data-theme="marketing"] {
+  --color-page: #f7f8fa;
+  --color-surface: #ffffff;
+  --color-ink: #0e0f12;
+  --color-ink-on-primary: #f7f8fa;
+  --color-logo: #000000;
+  --color-muted: #686d78;
+  --color-glass-fill: rgba(255, 255, 255, 0.66);
+  --color-glass-fill-hover: rgba(255, 255, 255, 0.898);
+  --color-glass-border: rgba(15, 23, 42, 0.06);
+  --color-glass-border-hover: rgba(15, 23, 42, 0.1);
+  --color-card-border: rgba(15, 23, 42, 0.05);
+  --color-focus-ring: rgb(59, 130, 246);
+  --color-accent: #0a84ff;
+
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI",
+    Roboto, Helvetica, Arial, sans-serif;
+  --font-logo: "Satoshi", "Manrope", "Plus Jakarta Sans", Inter, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --weight-logo: 800;
+  --tracking-logo: -0.025em;
+
+  --text-display-max: 76px;
+  --text-display-min: 40px;
+  --text-h2-lg: 60px;
+  --text-h2-md: 54px;
+  --text-h3: 34px;
+  --text-body: 16px;
+  --text-body-lead: 17px;
+  --text-control: 14px;
+  --text-chip: 13px;
+
+  --leading-display: 1.02;
+  --leading-h3: 1.25;
+  --leading-body: 1.5;
+  --leading-lead: 1.625;
+
+  --tracking-display: -0.035em;
+
+  --space-4: 16px;
+  --space-7: 28px;
+  --space-8: 32px;
+  --space-10: 40px;
+  --space-header: 80px;
+  --size-control-header: 40px;
+  --size-control-hero: 52px;
+  --size-icon-field: 44px;
+
+  --content-max-lead: 30rem;
+  --content-pricing-grid: 1152px;
+
+  --header-height: 80px;
+  --header-blur: 22px;
+  --header-saturate: 1.55;
+  --header-fade-top: rgba(247, 248, 250, 0.78);
+  --header-fade-mid: rgba(247, 248, 250, 0.42);
+  --header-fade-bottom: rgba(247, 248, 250, 0);
+
+  --blur-glass-reflect: 18px;
+  --saturate-glass-reflect: 1.85;
+  --glass-reflect-top: rgba(255, 255, 255, 0.94);
+  --glass-reflect-mid: rgba(255, 255, 255, 0.62);
+  --glass-reflect-bottom: rgba(255, 255, 255, 0.82);
+  --glass-reflect-border: rgba(255, 255, 255, 0.72);
+  --glass-reflect-specular: rgba(255, 255, 255, 0.55);
+  --glass-reflect-rim: rgba(255, 255, 255, 0.85) 0 1px 0 inset,
+    rgba(15, 23, 42, 0.06) 0 -1px 0 inset;
+  --shadow-glass-reflect: rgba(255, 255, 255, 0.98) 0 1px 0 inset,
+    rgba(15, 23, 42, 0.07) 0 10px 28px -10px,
+    rgba(15, 23, 42, 0.04) 0 2px 6px -2px;
+  --shadow-glass-reflect-hover: rgba(255, 255, 255, 1) 0 1px 0 inset,
+    rgba(15, 23, 42, 0.09) 0 14px 32px -10px;
+  --layout-pad-mobile: 16px;
+  --layout-pad-header-lg: 40px;
+  --layout-pricing-gap: 20px;
+
+  --radius-pill: 9999px;
+  --radius-card: 32px;
+  --radius-section: 40px;
+
+  /* Glass level fills */
+  --glass-ambient-fill: rgba(255, 255, 255, 0.18);
+  --glass-floating-fill: rgba(255, 255, 255, 0.42);
+  --glass-elevated-fill: rgba(255, 255, 255, 0.58);
+  --glass-active-fill: rgba(255, 255, 255, 0.72);
+
+  --glass-ambient-border: rgba(255, 255, 255, 0.35);
+  --glass-floating-border: rgba(15, 23, 42, 0.05);
+  --glass-elevated-border: rgba(15, 23, 42, 0.06);
+
+  --blur-glass-ambient: 48px;
+  --blur-glass-floating: 28px;
+  --blur-glass-elevated: 22px;
+  --blur-glass-icon: 16px;
+  --saturate-glass-ambient: 1.35;
+  --saturate-glass-floating: 1.55;
+  --saturate-glass-elevated: 1.6;
+  --saturate-glass-icon: 1.5;
+
+  --shadow-glass-ambient: rgba(255, 255, 255, 0.65) 0 1px 0 inset;
+
+  --shadow-glass-floating: rgba(255, 255, 255, 0.82) 0 1px 0 inset,
+    rgba(15, 23, 42, 0.04) 0 20px 50px -28px,
+    rgba(15, 23, 42, 0.03) 0 4px 12px -6px;
+
+  --shadow-glass-elevated: rgba(255, 255, 255, 0.92) 0 1px 0 inset,
+    rgba(15, 23, 42, 0.07) 0 16px 40px -22px,
+    rgba(15, 23, 42, 0.04) 0 2px 8px -2px;
+
+  --shadow-glass-icon: rgba(255, 255, 255, 0.9) 0 1px 0 inset,
+    rgba(15, 23, 42, 0.06) 0 8px 20px -12px;
+
+  --neumorphic-raised: rgba(255, 255, 255, 0.75) 0 1px 0 inset,
+    rgba(15, 23, 42, 0.05) 0 14px 36px -18px,
+    rgba(15, 23, 42, 0.02) 0 2px 4px 0;
+
+  --neumorphic-pressed: rgba(15, 23, 42, 0.04) 0 2px 6px inset,
+    rgba(255, 255, 255, 0.5) 0 1px 0 inset;
+
+  --shadow-control: var(--shadow-glass-elevated);
+  --shadow-primary: rgba(255, 255, 255, 0.16) 0px 1px 0px 0px inset,
+    rgba(15, 23, 42, 0.45) 0px 12px 32px -14px;
+  --shadow-card: var(--shadow-glass-floating);
+  --shadow-strong: var(--neumorphic-raised);
+
+  --blur-glass-control: var(--blur-glass-elevated);
+  --blur-glass-card: var(--blur-glass-floating);
+  --saturate-glass-control: var(--saturate-glass-elevated);
+  --saturate-glass-card: var(--saturate-glass-floating);
+  --border-width-hairline: 1px;
+
+  --watermark-dot: rgba(108, 118, 138, 0.28);
+  --watermark-fill: rgba(160, 170, 188, 0.16);
+  --watermark-size: clamp(8rem, 18vh, 11.5rem);
+  --watermark-tracking: -0.04em;
+
+  --ambient-blob-a: rgba(14, 15, 18, 0.045);
+  --ambient-blob-b: rgba(255, 255, 255, 0.35);
+  --ambient-blob-c: rgba(104, 109, 120, 0.08);
+
+  --duration-enter-hero: 1.1s;
+  --ease-enter-hero: cubic-bezier(0.22, 1, 0.36, 1);
+  --delay-enter-hero-chip: 0.05s;
+  --delay-enter-hero-h1: 0.16s;
+  --duration-ui: 200ms;
+  --opacity-primary-hover: 0.86;
+
+  color: var(--color-ink);
+  background-color: transparent;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+}
+
+[data-theme="marketing"] body {
+  overflow: auto;
+  user-select: text;
+  cursor: auto;
+  color: var(--color-ink);
+  background: transparent;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(14, 15, 18, 0.4) transparent;
+}
+
+[data-theme="marketing"] body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+  background: transparent;
+}
+
+[data-theme="marketing"] body::-webkit-scrollbar-track,
+[data-theme="marketing"] body::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+[data-theme="marketing"] body::-webkit-scrollbar-thumb {
+  background: rgba(14, 15, 18, 0.38);
+  border-radius: 999px;
+}
+
+[data-theme="marketing"] :focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}

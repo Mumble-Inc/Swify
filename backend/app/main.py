@@ -6,11 +6,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.health import router as health_router
 from app.api.v1.router import api_router
 from app.config import get_settings
+from app.http.limits import RateGate
+from app.http.middleware import RateLimitMiddleware
 from app.ws.routes import router as ws_router
 
 
 def create_app() -> FastAPI:
     settings = get_settings()
+    gate = RateGate(settings)
     app = FastAPI(
         title=settings.app_name,
         version="0.2.0",
@@ -27,6 +30,8 @@ def create_app() -> FastAPI:
         allow_methods=["GET", "POST"],
         allow_headers=["Content-Type"],
     )
+    app.state.rate_gate = gate
+    app.add_middleware(RateLimitMiddleware, gate=gate)
     app.include_router(health_router)
     app.include_router(api_router)
     app.include_router(ws_router)

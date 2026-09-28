@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Swify — Learn Any Task on Screen</title>
+    <link rel="icon" href="./favicon.svg" type="image/svg+xml" />
+    <meta
+      name="description"
+      content="Swify is a visual tutor for macOS. It highlights the next control and waits. You do the click. It does not operate the computer for you."
+    />
+    <link rel="canonical" href="PUBLIC_ORIGIN/" />
+    <meta property="og:title" content="Swify — Learn Any Task on Screen" />
+    <meta
+      property="og:description"
+      content="Swify highlights the next control on your Mac and waits for you to do it."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="PUBLIC_ORIGIN/" />
+    <meta property="og:image" content="PUBLIC_ORIGIN/og.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Swify — Learn Any Task on Screen" />
+    <meta
+      name="twitter:description"
+      content="Swify highlights the next control on your Mac and waits for you to do it."
+    />
+    <meta name="twitter:image" content="PUBLIC_ORIGIN/og.png" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "name": "Swify",
+            "url": "PUBLIC_ORIGIN/"
+          },
+          {
+            "@type": "SoftwareApplication",
+            "name": "Swify",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "macOS",
+            "description": "Visual tutor that highlights the next control and waits for you to act."
+          }
+        ]
+      }
+    </script>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="./">
+        <svg class="mark" viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
+          <path
+            d="M11 2.6h10L29.4 11v10L21 29.4H11L2.6 21V11z"
+            fill="url(#swify-body)"
+          />
+          <path
+            d="M11 2.6h10L29.4 11v10L21 29.4H11L2.6 21V11z"
+            fill="none"
+            stroke="rgba(230, 240, 255, 0.35)"
+            stroke-width="1.1"
+          />
+          <path d="M11 2.6h10L16 9.4z" fill="rgba(255, 255, 255, 0.16)" />
+          <path d="M16 9.4 22.6 16 16 22.6 9.4 16z" fill="#2fd3ef" />
+          <defs>
+            <linearGradient id="swify-body" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#5488ff" />
+              <stop offset="100%" stop-color="#1f4fe0" />
+            </linearGradient>
+          </defs>
+        </svg>
+        <span>Swify</span>
+      </a>
+      <a class="top-link" href="#download">Download</a>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">macOS</p>
+        <h1>Learn any task on screen</h1>
+        <p class="lede">
+          Tell Swify what you want to do. It finds the next control, highlights it,
+          and waits. You do the click. Swify checks that it happened, then shows the next step.
+        </p>
+        <div class="hero-actions" id="download">
+          <a class="download" id="download-macos" href="#">Download for macOS</a>
+          <p class="download-note" id="download-note">macOS 13 or later.</p>
+        </div>
+      </section>
+
+      <section class="loop" aria-labelledby="loop-title">
+        <h2 id="loop-title">How a lesson works</h2>
+        <ol>
+          <li>
+            <strong>Observe</strong>
+            <span>Swify looks at the frontmost window.</span>
+          </li>
+          <li>
+            <strong>Guide</strong>
+            <span>A highlight marks the control to use.</span>
+          </li>
+          <li>
+            <strong>You act</strong>
+            <span>You click or type. Swify does not.</span>
+          </li>
+          <li>
+            <strong>Verify</strong>
+            <span>The step continues only after that action is confirmed.</span>
+          </li>
+        </ol>
+      </section>
+
+      <section class="facts" aria-labelledby="facts-title">
+        <h2 id="facts-title">On your Mac</h2>
+        <ul>
+          <li>Press ⌘⇧Space to open the command bar and describe the goal.</li>
+          <li>Accessibility is required so Swify can identify controls.</li>
+          <li>Screen Recording is used only when Accessibility cannot describe the window.</li>
+        </ul>
+      </section>
+    </main>
+
+    <footer>
+      <p>Swify teaches. It does not operate the computer for you.</p>
+      <p>
+        <a href="./privacy/">Privacy</a>
+        ·
+        <a href="./terms/">Terms</a>
+      </p>
+    </footer>
+    <script src="./site.js"></script>
+  </body>
+</html>
