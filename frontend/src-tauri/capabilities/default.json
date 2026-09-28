@@ -1,26 +1,30 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Capability for the main window",
-  "windows": ["main"],
+  "description": "Overlay and command windows: platform reads, window geometry, activation shortcut.",
+  "windows": ["overlay", "command"],
   "permissions": [
     "core:default",
-    "opener:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:event:allow-emit",
+    "core:event:allow-emit-to",
     "core:window:allow-primary-monitor",
-    "core:window:allow-available-monitors",
     "core:window:allow-current-monitor",
     "core:window:allow-scale-factor",
-    "core:window:allow-inner-position",
+    "core:window:allow-inner-size",
     "core:window:allow-outer-position",
     "core:window:allow-set-position",
     "core:window:allow-set-size",
     "core:window:allow-set-always-on-top",
     "core:window:allow-set-decorations",
     "core:window:allow-set-ignore-cursor-events",
-    "core:window:allow-set-focusable",
     "core:window:allow-set-focus",
+    "core:window:allow-show",
+    "core:window:allow-hide",
+    "global-shortcut:allow-is-registered",
     "global-shortcut:allow-register",
     "global-shortcut:allow-unregister",
-    "allow-capture-monitor"
+    "allow-swify-platform"
   ]
 }

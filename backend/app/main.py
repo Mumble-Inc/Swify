@@ -1,4 +1,4 @@
-"""Swify backend application entrypoint."""
+"""Swify backend entrypoint."""
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -13,15 +13,19 @@ def create_app() -> FastAPI:
     settings = get_settings()
     app = FastAPI(
         title=settings.app_name,
-        version="0.1.0",
-        description="Swify tutoring API — session/task loop with WebSocket guidance events.",
+        version="0.2.0",
+        description=(
+            "Swify tutoring API. Observations in, guidance out; the server owns "
+            "task state and step progression."
+        ),
     )
     app.add_middleware(
         CORSMiddleware,
+        # Explicit origins, not "*": the webview sends credentials on the WebSocket.
         allow_origins=settings.cors_origin_list,
         allow_credentials=True,
-        allow_methods=["*"],
-        allow_headers=["*"],
+        allow_methods=["GET", "POST"],
+        allow_headers=["Content-Type"],
     )
     app.include_router(health_router)
     app.include_router(api_router)

@@ -1,0 +1,39 @@
+.overlay {
+  position: fixed;
+  inset: 0;
+  /* The overlay window is click-through in Rust; this keeps it true in CSS too, so a
+     stray element can never swallow a click meant for the app being taught. */
+  pointer-events: none;
+  overflow: hidden;
+}
+
+/*
+ * De-emphasis, not a spotlight. A 26% ink wash with a soft radial hole: enough to
+ * make the ring the brightest thing on screen, light enough that the user can still
+ * read the interface they are learning.
+ */
+.overlay__scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(4, 7, 15, 0.22);
+  mask-image: radial-gradient(
+    circle var(--hole-r) at var(--hole-x) var(--hole-y),
+    transparent 52%,
+    #000 100%
+  );
+  -webkit-mask-image: radial-gradient(
+    circle var(--hole-r) at var(--hole-x) var(--hole-y),
+    transparent 52%,
+    #000 100%
+  );
+  animation: scrim-in var(--duration-slow) var(--ease-out);
+}
+
+@keyframes scrim-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

@@ -11,6 +11,10 @@ node_modules
 dist
 dist-ssr
 *.local
+src-tauri/resources/backend/app/**
+!src-tauri/resources/backend/app/.keep
+src-tauri/resources/pydeps/**
+!src-tauri/resources/pydeps/.keep
 
 # Editor directories and files
 .vscode/*

@@ -1,25 +1,19 @@
 [package]
-name = "tauri-app"
+name = "swify"
 version = "0.1.0"
-description = "A Tauri App"
-authors = ["you"]
+description = "Swify desktop shell — macOS integration for the Swify AI computer tutor"
+authors = ["Swify"]
 edition = "2021"
 
-# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
-
 [lib]
-# The `_lib` suffix may seem redundant but it is necessary
-# to make the lib name unique and wouldn't conflict with the bin name.
-# This seems to be only an issue on Windows, see https://github.com/rust-lang/cargo/issues/8519
-name = "tauri_app_lib"
+name = "swify_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
-tauri-plugin-opener = "2"
+tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-global-shortcut = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -27,6 +21,17 @@ xcap = "0.9"
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
 
+[target.'cfg(target_os = "macos")'.dependencies]
+# Accessibility is the primary grounding and verification signal.
+accessibility-sys = "0.2"
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
+core-graphics-types = "0.2"
+# Already in Tauri's dependency graph; used only for NSWorkspace.frontmostApplication,
+# which is the sole reliable way to identify the frontmost app (the system-wide
+# AXFocusedApplication attribute returns kAXErrorCannotComplete on current macOS).
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSRunningApplication"] }
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 [profile.release]

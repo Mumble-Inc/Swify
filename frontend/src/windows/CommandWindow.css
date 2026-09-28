@@ -1,0 +1,211 @@
+.command {
+  margin: 10px 16px;
+  border-radius: 20px;
+  background: var(--ink-850);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+
+.command::before {
+  content: "";
+  display: block;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 8%,
+    rgba(47, 107, 255, 0.85) 28%,
+    rgba(47, 211, 239, 0.7) 50%,
+    rgba(138, 108, 255, 0.55) 72%,
+    transparent 92%
+  );
+}
+
+.command__layout {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  min-height: 108px;
+}
+
+.command__jewel {
+  display: grid;
+  place-items: center;
+  background: linear-gradient(180deg, var(--ink-750), var(--ink-850));
+  border-right: 1px solid var(--line);
+}
+
+.command__main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.command__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 18px 18px 10px 16px;
+}
+
+.command__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: none;
+  outline: none;
+  font-size: 18px;
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--track-tight);
+  line-height: 1.2;
+  color: var(--text);
+  user-select: text;
+  cursor: text;
+}
+
+.command__input::placeholder {
+  color: var(--text-faint);
+  font-weight: var(--weight-regular);
+}
+
+.command__input:disabled {
+  color: var(--text-dim);
+  cursor: default;
+}
+
+.command__key,
+.command__stop,
+.command__progress {
+  flex: none;
+}
+
+.command__key {
+  min-width: 26px;
+  padding: 3px 0;
+  border-radius: var(--radius-sm);
+  background: rgba(153, 178, 255, 0.08);
+  border: 1px solid var(--line);
+  font-family: var(--font);
+  font-size: var(--text-sm);
+  text-align: center;
+  color: var(--text-faint);
+}
+
+.command__stop {
+  padding: 4px 10px;
+  border-radius: var(--radius-full);
+  background: transparent;
+  border: 1px solid rgba(255, 107, 122, 0.35);
+  font-family: inherit;
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+  color: var(--red-400);
+  cursor: pointer;
+}
+
+.command__stop:hover {
+  background: rgba(255, 107, 122, 0.12);
+}
+
+.command__progress {
+  padding: 4px 9px;
+  border-radius: var(--radius-full);
+  background: rgba(47, 107, 255, 0.16);
+  border: 1px solid rgba(47, 107, 255, 0.32);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--blue-300);
+}
+
+.command__progress span {
+  opacity: 0.5;
+  margin: 0 1px;
+}
+
+.command__footer {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px 14px 16px;
+}
+
+.command__principle,
+.command__status {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.4;
+  color: var(--text-faint);
+}
+
+.command__status {
+  color: var(--text-dim);
+}
+
+.command__status[data-state="error"] {
+  color: var(--red-400);
+}
+
+.command__status[data-state="completed"] {
+  color: var(--green-400);
+}
+
+.command__status[data-state="guiding"] {
+  color: var(--blue-300);
+}
+
+.command__examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.command__example {
+  padding: 5px 10px;
+  border-radius: var(--radius-full);
+  background: rgba(153, 178, 255, 0.05);
+  border: 1px solid var(--line);
+  font-family: inherit;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+  transition:
+    background var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out);
+}
+
+.command__example:hover {
+  background: rgba(47, 107, 255, 0.14);
+  border-color: rgba(47, 107, 255, 0.36);
+  color: var(--text);
+}
+
+.command__permissions {
+  padding: 0 18px 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.command__permissions p {
+  margin: 0;
+  font-size: var(--text-sm);
+  color: var(--amber-400);
+}
+
+.command__permissions button {
+  margin-left: 6px;
+  padding: 0;
+  border: none;
+  background: none;
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  color: var(--blue-300);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.command__permissions button:hover {
+  color: var(--text);
+}

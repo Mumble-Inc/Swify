@@ -1,49 +1,59 @@
+//! Swify desktop shell.
+//!
+//! This crate owns *only* macOS integration: Accessibility reads, screen capture,
+//! privacy permission state, window behaviour, and launching the tutoring process.
+//! It holds no task state and makes no teaching decisions — those belong to the backend.
+
 mod accessibility;
+mod backend;
 mod capture;
-mod pointer;
-mod screen_capture_access;
+mod permissions;
+mod windows;
 
 use tauri::Manager;
 
-/// Used by `--screen-capture-preflight` (same Mach-O as the .app) for TCC diagnostics.
-pub fn screen_capture_preflight_diagnostic() -> bool {
-    screen_capture_access::screen_capture_preflight()
-}
-
-// Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-#[tauri::command]
-fn greet(name: &str) -> String {
-    format!("Hello, {}! You've been greeted from Rust!", name)
-}
+pub const OVERLAY_WINDOW: &str = "overlay";
+pub const COMMAND_WINDOW: &str = "command";
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .setup(|app| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.set_decorations(false);
-                let _ = window.set_always_on_top(true);
-                // Alpha 0 is required on Windows; any other alpha becomes opaque.
-                let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
-                if let Ok(Some(monitor)) = window.primary_monitor() {
-                    let _ = window.set_position(*monitor.position());
-                    let _ = window.set_size(*monitor.size());
-                }
-                // Clicks pass through to the desktop apps underneath the highlight.
-                let _ = window.set_ignore_cursor_events(true);
+            backend::start(app.handle());
+            if let Some(overlay) = app.get_webview_window(OVERLAY_WINDOW) {
+                windows::configure_overlay(&overlay);
+            }
+            if let Some(command) = app.get_webview_window(COMMAND_WINDOW) {
+                windows::configure_command(&command);
             }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            greet,
-            capture::capture_monitor,
-            capture::persist_capture_png,
-            pointer::overlay_pointer_logical,
-            accessibility::safari_address_field_focused,
-            screen_capture_access::screen_capture_status_cmd
+            accessibility::ax_permission_status,
+            accessibility::ax_request_permission,
+            accessibility::ax_snapshot,
+            accessibility::ax_focus,
+            capture::capture_display,
+            permissions::permission_report,
+            permissions::request_screen_recording,
+            permissions::open_privacy_settings,
+            windows::show_command_bar,
+            windows::hide_command_bar,
+            windows::sync_overlay,
+            windows::hide_overlay,
+            backend::backend_url,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building Swify")
+        .run(|app, event| {
+            if matches!(
+                event,
+                tauri::RunEvent::Exit | tauri::RunEvent::ExitRequested { .. }
+            ) {
+                if let Some(state) = app.try_state::<backend::BackendState>() {
+                    state.stop();
+                }
+            }
+        });
 }

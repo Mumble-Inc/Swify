@@ -6,13 +6,31 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run bundle-backend && npm run build",
     "frontendDist": "../dist"
   },
   "app": {
+    "macOSPrivateApi": true,
     "windows": [
       {
-        "label": "main",
+        "label": "overlay",
+        "url": "index.html?window=overlay",
+        "title": "Swify Overlay",
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "shadow": false,
+        "resizable": false,
+        "skipTaskbar": true,
+        "visible": false,
+        "focus": false,
+        "acceptFirstMouse": false,
+        "width": 1280,
+        "height": 800
+      },
+      {
+        "label": "command",
+        "url": "index.html?window=command",
         "title": "Swify",
         "transparent": true,
         "decorations": false,
@@ -20,7 +38,9 @@
         "shadow": false,
         "resizable": false,
         "skipTaskbar": true,
-        "fullscreen": false
+        "visible": false,
+        "width": 720,
+        "height": 236
       }
     ],
     "security": {
@@ -29,9 +49,11 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "targets": ["app", "dmg"],
+    "resources": ["resources/backend/**/*", "resources/pydeps/**/*"],
     "macOS": {
-      "signingIdentity": "-"
+      "signingIdentity": "-",
+      "minimumSystemVersion": "13.0"
     },
     "icon": [
       "icons/32x32.png",

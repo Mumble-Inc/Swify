@@ -1,73 +1,60 @@
 # Architecture
 
-Swify is a desktop teaching system that combines screen understanding, visual guidance, and task planning. Components are separated so AI, rendering, and platform code can evolve independently.
+Swify teaches a person to use their own computer. The person performs every action. Swify observes, points, and verifies.
 
-## Desktop application
+```
+goal → plan → observe → ground → guide → wait → verify → next step
+```
 
-The primary client runs on the user’s machine as a **Tauri + React + TypeScript** app. It hosts the UI shell, connects to the backend over **WebSocket**, and coordinates capture, overlay, and user-facing flows. Platform-specific APIs (window management, permissions, native overlay hooks) stay behind clear boundaries so non-desktop targets can be added later without rewriting core logic.
+## Ownership
 
-## Screen capture
+| Layer | Owns | Must not own |
+|---|---|---|
+| React (`frontend/src`) | Overlay, command bar, visual state | Task progression |
+| Tauri/Rust (`frontend/src-tauri`) | Accessibility, capture, permissions, windows, launching the tutoring process | Teaching decisions |
+| FastAPI (`backend/`) | Task/step lifecycle, planning, grounding, verification | Overlay drawing |
 
-A capture pipeline samples the display (full screen or focused region) on a schedule or on demand. Output is fed to understanding and verification modules. Capture must be efficient, respect user privacy, and avoid blocking the main UI thread. Implementation details are platform-specific and isolated from AI and overlay code.
+There is one state machine: `backend/app/services/lifecycle.py`.
 
-## Overlay / visual teaching layer
+Phases: `CREATED → CAPTURING → ANALYZING → GUIDING → WAITING_FOR_USER → VERIFYING → ADVANCING → COMPLETED | FAILED`.
 
-A **transparent desktop overlay** draws guidance on top of other applications: highlights, arrows, labels, and step indicators. This layer is presentation-only; it receives targets and styles from higher-level orchestration and does not perform AI inference. Teaching UX (wait for user, animate, dismiss) lives here or in adjacent desktop modules—not in the backend AI stack.
+A step advances exactly once, under a per-task lock, keyed by `task_id + step_id`. Observations carry `for_step_id`; a late reading for a previous step is discarded.
 
-## AI screen understanding
+## Observation
 
-Models (initially **local**) interpret screenshots or derived features to detect UI elements, text, and layout relevant to the user’s goal. This module outputs structured hypotheses (e.g., bounding regions, roles, confidence)—not direct mouse automation. Reasoning stays separate from overlay rendering and from raw capture drivers.
+The desktop client reports what it sees. It never claims a step is done.
 
-## Task planner
+- **Accessibility snapshot** — full interactive tree of the frontmost window. Primary source.
+- **Focus poll** — cheap, every 300 ms while waiting, sent only on change.
+- **Captured frame** — a real PNG on disk, attached only when Accessibility cannot describe the window, or when the backend asks for one.
 
-Given a natural-language goal, the planner breaks work into steps aligned with the core loop: observe → understand → guide → user action → verify → next step. It maintains session state, current step, and success criteria. The planner coordinates calls to understanding, target selection, and verification; it does not draw on screen.
+## Grounding
 
-## Target selection
+`CANDIDATES → EVIDENCE → SCORING → AUTHORITATIVE WINNER`
 
-From understanding output and the active step, target selection chooses the UI element to highlight next (e.g., the Google search box). It resolves ambiguity, applies constraints from the plan, and passes geometry and metadata to the overlay layer.
+Result is `TARGET FOUND` (tight bounds) or `TARGET NOT FOUND`. Nothing is invented for the overlay to draw.
+
+Accessibility is tried first. A vision model is used only when that produced no confident answer and a frame exists.
 
 ## Verification
 
-After the user acts, verification compares new screen state (and optional signals) against the step’s expected outcome. Success advances the plan; failure triggers re-guidance or clarification. Verification reuses capture and understanding where possible but encodes step-specific rules separately from generic detection.
+Each step has its own requirement (`target_focused`, `focus_value_present`, `window_title_contains`, …). Clicking the address bar is proved by that field taking focus — not by Google having loaded.
 
-## Voice interface
+Pending ≠ failed. “Not done yet” keeps waiting.
 
-Optional **voice** input and output allow hands-busy or accessibility-friendly tutoring. Speech is translated to intents for the planner and responses for the user; it is an interface adapter, not a replacement for visual guidance on desktop.
+## Planning
 
-## Backend / API
+Browser search and “open this site” are deterministic from the goal plus the live window. Everything else may ask a text model, which may only name labels Accessibility actually reported. There is no demo-script fallback.
 
-**Python + FastAPI** (`backend/`) hosts session management, task/step state, structured guidance, verification, and **WebSocket** events for the desktop client.
+## Coordinates
 
-## Orchestrator control plane (development)
+Five spaces. Canonical for targets: **logical global** (points, virtual-screen origin). Transforms are named functions in `backend/app/domain/coordinates.py`. The overlay subtracts the display origin; it never divides by a scale factor.
 
-`orchestrator/` provides a **local Agent Control Center** (FastAPI + React) that is separate from the product runtime. It decomposes goals into parallel **missions**, each in its own **Git worktree**, executed by the **Cursor Agent CLI** with **ECC**-aligned prompts. Swify enforces path policy and verification; ECC/Cursor provide coding workflows. See `orchestrator/README.md`.
+## Desktop shell
 
-| Concern | Location |
-|---------|----------|
-| REST (`/api/v1/...`) | Sessions, tasks, events, verify, advance |
-| WebSocket (`/ws/{session_id}`) | `guide`, `verification_result`, lifecycle events |
-| Contracts | Pydantic models in `backend/app/schemas/` |
-| AI (future) | `app/ai/protocols.py` — stubs in `app/ai/stubs.py` |
-| Persistence (MVP) | SQLite (`SWIFY_DATABASE_URL`) |
+Two windows:
 
-The desktop app renders guidance; the backend owns **meaning** (steps, targets, verification). See `backend/README.md` and `shared/README.md` for the frontend integration boundary.
+- `overlay` — display-sized, click-through, always-on-top. Draws only.
+- `command` — compact, focusable. ⌘⇧Space.
 
-Authentication, rate limiting, and production deployment are out of scope for the current MVP.
-
-## Frontend / backend boundary
-
-- **Frontend (`frontend/`):** overlay UI, WebSocket client, user action capture, optional screen capture hooks.
-- **Backend (`backend/`):** task loop orchestration, structured `GuidanceInstruction`, verification results.
-- **Not in runtime path:** `orchestrator/` (repo build tooling only).
-
-## Data flow (high level)
-
-```
-User goal → Task planner
-              ↓
-Screen capture → AI understanding → Target selection → Overlay (guide)
-              ↓
-User action → Screen capture → Verification → Task planner (next step)
-```
-
-Voice and backend services attach at planner and session boundaries without coupling to overlay drawing or platform capture internals.
+The bundled app starts the tutoring process itself (port `18765`). During `tauri dev` it reuses a process already bound to that port, or starts one from `backend/.venv`.

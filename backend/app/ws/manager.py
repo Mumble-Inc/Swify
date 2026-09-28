@@ -1,13 +1,12 @@
-"""WebSocket connection registry per session."""
+"""WebSocket connection registry, one set of sockets per session."""
 
 from __future__ import annotations
 
 import asyncio
+import json
 from collections import defaultdict
 
 from fastapi import WebSocket
-
-from app.schemas.ws import WsEnvelope
 
 
 class ConnectionManager:
@@ -29,12 +28,19 @@ class ConnectionManager:
             if not conns:
                 self._connections.pop(session_id, None)
 
-    async def broadcast(self, session_id: str, message: WsEnvelope) -> None:
+    async def send(self, websocket: WebSocket, message: dict) -> None:
+        try:
+            await websocket.send_text(json.dumps(message))
+        except Exception:
+            # The socket is gone; the receive loop will clean it up.
+            pass
+
+    async def broadcast(self, session_id: str, message: dict) -> None:
         async with self._lock:
             targets = list(self._connections.get(session_id, set()))
         if not targets:
             return
-        data = message.model_dump_json()
+        data = json.dumps(message)
         dead: list[WebSocket] = []
         for ws in targets:
             try:

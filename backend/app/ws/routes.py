@@ -1,18 +1,43 @@
-"""WebSocket endpoint and client message handling."""
+"""WebSocket endpoint.
+
+Client → server:
+  `observation`      one screen reading (full snapshot or cheap focus poll)
+  `cancel`           abandon the active lesson
+
+Server → client:
+  `session_started`  connection accepted
+  `task_state`       full task snapshot
+  `guide`            what to highlight and say for the current step
+  `verification`     outcome of one check (`passed` | `pending` | `failed`)
+  `step_completed`   a step advanced; a `guide` for the next one follows
+  `task_completed`   lesson finished
+  `task_failed`      lesson cannot continue, with user-facing copy
+  `observation_request`  the backend needs a reading it does not have
+  `error`            malformed client message
+
+The client never tells the server that a step is done. It reports observations; the
+server decides.
+"""
 
 from __future__ import annotations
 
-import json
+import logging
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
+from pydantic import ValidationError
 
-from app.deps import get_store, get_task_service, get_ws_manager
-from app.schemas.common import UserActionEvent, UserActionType, VerificationRequest
-from app.schemas.ws import WsClientMessageType, WsServerMessageType, server_message
-from app.services.task_service import TaskService
+from app.deps import get_lifecycle, get_ws_manager
+from app.domain.factory import observation_from_payload
+from app.schemas.requests import ObservationPayload
+from app.services.lifecycle import LifecycleService, TaskNotFound
 from app.ws.manager import ConnectionManager
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter()
+
+#: Guards against a malformed or hostile client sending unbounded frames.
+MAX_MESSAGE_BYTES = 512 * 1024
 
 
 @router.websocket("/ws/{session_id}")
@@ -20,142 +45,95 @@ async def session_ws(
     websocket: WebSocket,
     session_id: str,
     ws_manager: ConnectionManager = Depends(get_ws_manager),
-    tasks: TaskService = Depends(get_task_service),
+    lifecycle: LifecycleService = Depends(get_lifecycle),
 ) -> None:
-    if get_store().get_session(session_id) is None:
+    if not lifecycle.session_exists(session_id):
+        # 4404: create the session over REST before connecting.
         await websocket.close(code=4404)
         return
 
     await ws_manager.connect(session_id, websocket)
-    await ws_manager.broadcast(
-        session_id,
-        server_message(WsServerMessageType.SESSION_STARTED, session_id=session_id),
+    await ws_manager.send(
+        websocket,
+        {"type": "session_started", "session_id": session_id, "payload": {}},
     )
 
     try:
         while True:
             raw = await websocket.receive_text()
+            if len(raw) > MAX_MESSAGE_BYTES:
+                await _error(ws_manager, websocket, session_id, "message too large")
+                continue
+
             try:
-                data = json.loads(raw)
-            except json.JSONDecodeError:
-                await ws_manager.broadcast(
-                    session_id,
-                    server_message(
-                        WsServerMessageType.ERROR,
-                        session_id=session_id,
-                        payload={"message": "Invalid JSON"},
-                    ),
-                )
+                message = _decode(raw)
+            except ValueError as exc:
+                await _error(ws_manager, websocket, session_id, str(exc))
                 continue
 
-            msg_type = data.get("type")
-            task_id = data.get("task_id")
-            payload = data.get("payload") or {}
+            kind = message.get("type")
+            task_id = message.get("task_id")
+            payload = message.get("payload") or {}
 
-            if msg_type == WsClientMessageType.SCREEN_READY:
-                await ws_manager.broadcast(
-                    session_id,
-                    server_message(
-                        WsServerMessageType.SCREEN_READY,
-                        session_id=session_id,
-                        task_id=task_id,
-                        payload={"ready": True},
-                    ),
-                )
-                continue
-
-            if msg_type == WsClientMessageType.OVERLAY_READY:
-                await ws_manager.broadcast(
-                    session_id,
-                    server_message(
-                        WsServerMessageType.OVERLAY_READY,
-                        session_id=session_id,
-                        task_id=task_id,
-                        payload={"ready": True},
-                    ),
-                )
-                continue
-
-            if msg_type in {
-                WsClientMessageType.VOICE_RECORDING_STARTED,
-                WsClientMessageType.VOICE_RECORDING_STOPPED,
-            }:
-                from app.deps import get_voice_service
-
-                recording = msg_type == WsClientMessageType.VOICE_RECORDING_STARTED
-                await get_voice_service().recording_state(session_id, recording=recording)
-                continue
-
-            if msg_type == WsClientMessageType.VOICE_TRANSCRIPT:
-                from app.deps import get_voice_service
-
-                transcript = str(payload.get("transcript", "")).strip()
-                if not transcript:
-                    await ws_manager.broadcast(
-                        session_id,
-                        server_message(
-                            WsServerMessageType.ERROR,
-                            session_id=session_id,
-                            payload={"message": "transcript required"},
-                        ),
+            if kind == "observation":
+                if not isinstance(task_id, str) or not task_id:
+                    await _error(
+                        ws_manager, websocket, session_id, "task_id required"
                     )
                     continue
-                await get_voice_service().submit_transcript(
-                    session_id,
-                    transcript=transcript,
-                    is_final=bool(payload.get("is_final", True)),
-                    auto_start=bool(payload.get("auto_start", False)),
-                )
-                continue
-
-            if not task_id:
-                await ws_manager.broadcast(
-                    session_id,
-                    server_message(
-                        WsServerMessageType.ERROR,
-                        session_id=session_id,
-                        payload={"message": "task_id required"},
-                    ),
-                )
-                continue
-
-            if msg_type in {
-                WsClientMessageType.USER_ACTION,
-                WsClientMessageType.ACTION_COMPLETED,
-            }:
-                event = UserActionEvent(
-                    type=UserActionType(payload.get("action_type", "click")),
-                    step_id=payload.get("step_id"),
-                    payload=payload,
-                )
-                await tasks.ingest_event(task_id, event)
-                continue
-
-            if msg_type == WsClientMessageType.VERIFICATION_REQUEST:
-                step_id = payload.get("step_id")
-                if not step_id:
-                    await ws_manager.broadcast(
-                        session_id,
-                        server_message(
-                            WsServerMessageType.ERROR,
-                            session_id=session_id,
-                            task_id=task_id,
-                            payload={"message": "step_id required for verification_request"},
-                        ),
+                try:
+                    observation = observation_from_payload(
+                        ObservationPayload.model_validate(payload)
+                    )
+                except ValidationError:
+                    await _error(
+                        ws_manager, websocket, session_id, "invalid observation"
                     )
                     continue
-                request = VerificationRequest(step_id=step_id, context=payload.get("context") or {})
-                await tasks.verify_task(task_id, request)
+                try:
+                    await lifecycle.submit_observation(task_id, observation)
+                except TaskNotFound:
+                    await _error(ws_manager, websocket, session_id, "unknown task")
                 continue
 
-            await ws_manager.broadcast(
-                session_id,
-                server_message(
-                    WsServerMessageType.ERROR,
-                    session_id=session_id,
-                    task_id=task_id,
-                    payload={"message": f"Unknown message type: {msg_type}"},
-                ),
-            )
+            if kind == "cancel":
+                if isinstance(task_id, str) and task_id:
+                    try:
+                        await lifecycle.cancel(task_id)
+                    except TaskNotFound:
+                        pass
+                continue
+
+            await _error(ws_manager, websocket, session_id, "unknown message type")
     except WebSocketDisconnect:
+        pass
+    finally:
         await ws_manager.disconnect(session_id, websocket)
+
+
+def _decode(raw: str) -> dict:
+    import json
+
+    try:
+        message = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("invalid JSON") from exc
+    if not isinstance(message, dict):
+        raise ValueError("message must be an object")
+    return message
+
+
+async def _error(
+    ws_manager: ConnectionManager,
+    websocket: WebSocket,
+    session_id: str,
+    message: str,
+) -> None:
+    await ws_manager.send(
+        websocket,
+        {
+            "type": "error",
+            "session_id": session_id,
+            "payload": {"message": message},
+        },
+    )

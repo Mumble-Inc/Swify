@@ -1,0 +1,18 @@
+[[permission]]
+identifier = "allow-swify-platform"
+description = "Accessibility reads, screen capture, privacy permission state, and window roles."
+commands.allow = [
+  "ax_permission_status",
+  "ax_request_permission",
+  "ax_snapshot",
+  "ax_focus",
+  "capture_display",
+  "permission_report",
+  "request_screen_recording",
+  "open_privacy_settings",
+  "show_command_bar",
+  "hide_command_bar",
+  "sync_overlay",
+  "hide_overlay",
+  "backend_url",
+]

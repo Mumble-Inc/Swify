@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>Swify captures your screen to find on-screen controls and guide you step by step.</string>
+  <string>Swify reads the screen to find the control you should use next, and only when Accessibility cannot describe it.</string>
+  <key>NSAccessibilityUsageDescription</key>
+  <string>Swify uses Accessibility to identify on-screen controls and to confirm that you completed each step. It never clicks or types for you.</string>
 </dict>
 </plist>

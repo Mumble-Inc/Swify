@@ -2,15 +2,21 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Swify</title>
     <style>
+      /* Inlined so the transparent background applies on the first paint; otherwise
+         both windows flash an opaque white frame before the CSS bundle loads. */
       html,
       body,
       #root {
-        background: transparent;
         margin: 0;
+        height: 100%;
+        background: transparent;
+      }
+      .dev-shell {
+        min-height: 100vh;
+        background: #04070f;
       }
     </style>
   </head>

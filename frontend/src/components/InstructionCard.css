@@ -1,0 +1,88 @@
+.instruction {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  max-width: 360px;
+  padding: 11px 14px 11px 12px;
+  border-radius: 14px;
+  background: var(--ink-850);
+  border: 1px solid var(--line-strong);
+  box-shadow: var(--shadow-md), 0 0 0 1px rgba(47, 107, 255, 0.12);
+  pointer-events: none;
+}
+
+.instruction[data-standalone] {
+  max-width: 420px;
+  padding: var(--space-3) var(--space-4) var(--space-3) 13px;
+}
+
+.instruction__text {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--track-tight);
+  line-height: 1.35;
+  color: var(--text);
+}
+
+.instruction__count {
+  flex: none;
+  padding: 3px 7px;
+  border-radius: var(--radius-full);
+  background: rgba(47, 107, 255, 0.16);
+  border: 1px solid rgba(47, 107, 255, 0.3);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  color: var(--blue-300);
+}
+
+.instruction__count-sep {
+  opacity: 0.5;
+  margin: 0 1px;
+}
+
+/* The notch is a rotated square clipped by the card edge; it borrows the card's
+   border on the two sides that show. */
+.instruction__notch {
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  background: var(--ink-850);
+  border: 1px solid var(--line-strong);
+  transform: rotate(45deg);
+}
+
+.instruction[data-side="below"] .instruction__notch {
+  top: -5px;
+  left: var(--notch);
+  margin-left: -4.5px;
+  border-right: none;
+  border-bottom: none;
+}
+
+.instruction[data-side="above"] .instruction__notch {
+  bottom: -5px;
+  left: var(--notch);
+  margin-left: -4.5px;
+  border-left: none;
+  border-top: none;
+  background: var(--ink-850);
+}
+
+.instruction[data-side="right"] .instruction__notch {
+  left: -5px;
+  top: var(--notch);
+  margin-top: -4.5px;
+  border-right: none;
+  border-top: none;
+}
+
+.instruction[data-side="left"] .instruction__notch {
+  right: -5px;
+  top: var(--notch);
+  margin-top: -4.5px;
+  border-left: none;
+  border-bottom: none;
+}

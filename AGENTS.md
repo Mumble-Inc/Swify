@@ -32,14 +32,9 @@ OBSERVE → UNDERSTAND → GUIDE → USER ACTION → VERIFY → NEXT STEP
 
 ## Current MVP
 
-Build a desktop proof of concept first.
+Desktop proof of concept. First demo: Safari visible, ⌘⇧Space, “Use Google to find information”.
 
-First demo:
-"Show me how to search Google."
-
-The AI should eventually identify the search box,
-visually highlight it, wait for the user, detect the action,
-verify the result, and continue.
+Swify highlights Safari’s address bar, waits for the user to click it, verifies focus, then teaches the next step. It never operates the computer.
 
 ## Frontend / desktop
 

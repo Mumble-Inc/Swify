@@ -1,19 +1,10 @@
 # Shared contracts
 
-Cross-cutting **API contracts** between the Swify desktop client and backend.
+Runtime contracts live next to the code:
 
-## Source of truth (MVP)
+- Backend: `backend/app/schemas/`
+- Frontend: `frontend/src/api/types.ts`
 
-- **OpenAPI:** run the backend and open `/docs` (`backend/app/main.py`).
-- **Human guide:** [`backend/README.md`](../backend/README.md) — endpoints, WebSocket types, guidance JSON, verification.
+Human overview: **[../README.md](../README.md)** and [../docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md).
 
-Python Pydantic models live in `backend/app/schemas/` for now. When the frontend needs generated TypeScript types, we can mirror or export schemas here without moving runtime logic.
-
-## Boundary
-
-| Layer | Owns |
-|-------|------|
-| **Backend** | Session/task state, planning, verification, guidance semantics |
-| **Frontend (`frontend/`)** | Overlay rendering, capture hooks, sending user actions |
-
-The frontend must **not** parse raw LLM text; it consumes structured `guide`, `TaskState`, and `verification_result` messages only.
+The desktop client reports observations and renders `guide` events. It does not decide when a step is done.

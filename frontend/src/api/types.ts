@@ -1,12 +1,4 @@
-/** REST base URL — must match a running Swify backend. Contract: backend/README.md */
-export const API_BASE =
-  import.meta.env.VITE_SWIFY_API_URL ?? "http://127.0.0.1:8000";
-
-export const wsBaseUrl = (): string => {
-  const url = new URL(API_BASE);
-  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-  return url.origin;
-};
+/** Wire types. Mirrors `backend/app/schemas` and the WebSocket contract. */
 
 export type TargetBounds = {
   x: number;
@@ -15,89 +7,90 @@ export type TargetBounds = {
   height: number;
 };
 
-/** Matches backend ``ScreenCaptureMeta`` (POST .../screen). */
-export type ScreenCaptureMeta = {
-  frame_ref: string;
-  display_width?: number | null;
-  display_height?: number | null;
-  scale_factor?: number;
-  coordinate_space?: string;
-  capture_origin_x?: number | null;
-  capture_origin_y?: number | null;
+export type DisplayInfo = {
+  logical_x: number;
+  logical_y: number;
+  logical_width: number;
+  logical_height: number;
+  physical_width: number;
+  physical_height: number;
+  scale_factor: number;
 };
 
-export type GuidancePayload = {
-  type?: string;
-  task_id?: string;
-  step_id: string;
-  instruction: string;
-  target: TargetBounds | null;
-  action?: string;
-  wait_for?: string;
-  frame_ref?: string | null;
-};
+export type TaskPhase =
+  | "created"
+  | "capturing"
+  | "analyzing"
+  | "guiding"
+  | "waiting_for_user"
+  | "verifying"
+  | "advancing"
+  | "completed"
+  | "failed";
 
-export type TaskStep = {
+export type StepSummary = {
   id: string;
   index: number;
   title: string;
-  description: string;
-  status: string;
-  guidance?: GuidancePayload | null;
+  instruction: string;
+  status: "pending" | "active" | "waiting_for_user" | "completed" | "skipped";
+  target_found: boolean;
 };
 
 export type TaskState = {
   task_id: string;
   session_id: string;
   goal: string;
-  status: string;
-  scenario_id?: string | null;
+  phase: TaskPhase;
+  summary: string;
+  intent: string;
   current_step_id: string | null;
-  steps: TaskStep[];
-  tutor_response?: string | null;
-  updated_at: string;
+  failure: string;
+  steps: StepSummary[];
 };
 
-export type Session = {
-  id: string;
-  created_at: string;
-  metadata: Record<string, unknown>;
-};
-
-export type VerificationResult = {
+/** A `guide` event: what to highlight and what to say. */
+export type Guide = {
+  task_id: string;
   step_id: string;
-  status: "passed" | "failed" | "inconclusive";
-  message: string;
-  details?: Record<string, unknown>;
+  step_number: number;
+  step_total: number;
+  instruction: string;
+  action: "click" | "type" | "scroll" | "observe";
+  target_found: boolean;
+  /** LOGICAL GLOBAL coordinates. See `lib/coordinates.ts`. */
+  target: TargetBounds | null;
+  target_label: string;
+  target_confidence: number;
+  coordinate_space: "logical_global";
+  observation_id: string;
+  display: DisplayInfo;
+  /** True when the user can fix the situation and retry. */
+  recoverable: boolean;
 };
 
-export type WsServerEnvelope = {
-  type: string;
-  session_id?: string | null;
-  task_id?: string | null;
-  payload: Record<string, unknown>;
-  timestamp?: string;
+export type VerificationEvent = {
+  step_id: string;
+  observation_id: string;
+  outcome: "passed" | "pending" | "failed";
+  evidence: string[];
 };
 
-export type WsClientMessage = {
-  type: string;
-  task_id?: string;
-  payload?: Record<string, unknown>;
+export type ObservationRequest = {
+  need_snapshot?: boolean;
+  need_frame?: boolean;
+  step_id?: string;
 };
 
-export const WS_SERVER_TYPES = [
-  "session_started",
-  "task_started",
-  "guide",
-  "waiting_for_user",
-  "verification_started",
-  "verification_result",
-  "step_completed",
-  "next_step",
-  "task_completed",
-  "error",
-  "screen_ready",
-  "overlay_ready",
-] as const;
+export type ServerEvent =
+  | { type: "session_started"; payload: Record<string, never> }
+  | { type: "task_state"; task_id: string; payload: TaskState }
+  | { type: "guide"; task_id: string; payload: Guide }
+  | { type: "verification"; task_id: string; payload: VerificationEvent }
+  | { type: "step_completed"; task_id: string; payload: { step_id: string; evidence: string[] } }
+  | { type: "task_completed"; task_id: string; payload: TaskState }
+  | { type: "task_failed"; task_id: string; payload: TaskState & { message: string } }
+  | { type: "observation_request"; task_id: string; payload: ObservationRequest }
+  | { type: "error"; payload: { message: string } };
 
-export type WsServerMessageType = (typeof WS_SERVER_TYPES)[number];
+export type ServerEventType = ServerEvent["type"];

@@ -1,0 +1,99 @@
+.highlight {
+  position: absolute;
+  pointer-events: none;
+  border-radius: var(--radius-sm);
+  --ring: var(--blue-500);
+  --ring-soft: rgba(47, 107, 255, 0.4);
+}
+
+.highlight[data-state="verified"] {
+  --ring: var(--green-400);
+  --ring-soft: rgba(53, 211, 154, 0.42);
+}
+
+/* A hairline edge plus one soft outer glow. Enough to find, not enough to obscure. */
+.highlight__edge {
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 1.5px solid var(--ring);
+  box-shadow:
+    0 0 0 1px rgba(4, 7, 15, 0.5),
+    0 0 14px var(--ring-soft);
+}
+
+/* Corner brackets: 2px strokes on the two outer sides of each corner. */
+.highlight__corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  border: 2px solid var(--ring);
+  border-radius: 1px;
+}
+
+.highlight__corner--tl {
+  top: -6px;
+  left: -6px;
+  border-right: none;
+  border-bottom: none;
+  border-top-left-radius: 4px;
+}
+
+.highlight__corner--tr {
+  top: -6px;
+  right: -6px;
+  border-left: none;
+  border-bottom: none;
+  border-top-right-radius: 4px;
+}
+
+.highlight__corner--bl {
+  bottom: -6px;
+  left: -6px;
+  border-right: none;
+  border-top: none;
+  border-bottom-left-radius: 4px;
+}
+
+.highlight__corner--br {
+  bottom: -6px;
+  right: -6px;
+  border-left: none;
+  border-top: none;
+  border-bottom-right-radius: 4px;
+}
+
+/*
+ * While waiting, one slow expanding ring. It animates transform and opacity only, so
+ * it composites on the GPU and never triggers layout over the live desktop.
+ */
+.highlight__breathe {
+  position: absolute;
+  inset: -3px;
+  border-radius: inherit;
+  border: 1.5px solid var(--ring);
+  animation: highlight-breathe 2.2s var(--ease-out) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes highlight-breathe {
+  0% {
+    transform: scale(1);
+    opacity: 0.5;
+  }
+  70% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .highlight__breathe {
+    animation: none;
+    opacity: 0.35;
+  }
+}

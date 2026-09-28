@@ -1,0 +1,72 @@
+.mark {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  /* Per-state hues, consumed by the SVG gradient and fills. */
+  --mark-light: var(--blue-400);
+  --mark-deep: var(--blue-600);
+  --mark-core: var(--cyan-400);
+  --mark-halo: rgba(47, 107, 255, 0.34);
+}
+
+.mark__edge {
+  stroke: rgba(230, 240, 255, 0.35);
+}
+
+.mark__facet {
+  fill: rgba(255, 255, 255, 0.16);
+}
+
+.mark__core {
+  fill: var(--mark-core);
+}
+
+/* The halo is the only glow, and only when the mark is doing something. */
+.mark[data-state="thinking"],
+.mark[data-state="guiding"],
+.mark[data-state="verified"] {
+  filter: drop-shadow(0 0 7px var(--mark-halo));
+}
+
+.mark[data-state="idle"] {
+  --mark-core: var(--blue-300);
+}
+
+.mark[data-state="guiding"] {
+  --mark-core: var(--cyan-400);
+}
+
+.mark[data-state="verified"] {
+  --mark-light: #5ee0b0;
+  --mark-deep: #12855f;
+  --mark-core: var(--green-400);
+  --mark-halo: rgba(53, 211, 154, 0.36);
+}
+
+.mark[data-state="problem"] {
+  --mark-light: #ff93a0;
+  --mark-deep: #a3243a;
+  --mark-core: var(--red-400);
+  --mark-halo: rgba(255, 107, 122, 0.3);
+}
+
+/* A slow facet pulse reads as "working" without spinning anything extra. */
+.mark[data-state="thinking"] .mark__core {
+  animation: mark-pulse 1.4s var(--ease-in-out) infinite;
+}
+
+@keyframes mark-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mark[data-state="thinking"] .mark__core {
+    animation: none;
+  }
+}

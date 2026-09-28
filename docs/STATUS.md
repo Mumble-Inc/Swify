@@ -1,13 +1,20 @@
 # Status
 
-- **Project:** Swify
-- **Current phase:** Parallel frontend / backend foundations
-- **Current goal:** Desktop overlay PoC (frontend) + tutoring API (backend)
-- **Completed:**
-  - Repository and architecture initialization
-  - Desktop Tauri + React shell under `frontend/` (frontend workstream)
-  - Backend MVP API + WebSocket under `backend/` (backend workstream, branch `backend/Sai`)
-- **Next:**
-  - Frontend: overlay rendering against backend contracts
-  - Backend: replace AI stubs with local models when ready
-- **Orchestrator (v2):** Multi-agent control center (`swify-orchestrator ui`) — ECC + Cursor Agent CLI + Git worktrees; LangGraph single-run UI removed
+Working macOS product: command bar, overlay guidance, Accessibility grounding, step-specific verification, bundled tutoring process.
+
+## Works
+
+- ⌘⇧Space command bar
+- Natural-language goal → plan
+- Safari / Google first flow (address bar → type URL → search box → query)
+- Exactly-once step advancement; stale observations discarded
+- Tight Accessibility targets, or TARGET NOT FOUND
+- Screen capture with explicit permission states
+- User-facing permission recovery
+
+## Not in this build
+
+- Voice
+- Windows / Linux
+- Cloud accounts, auth, or billing
+- Automatically performing the user's task (by design)
