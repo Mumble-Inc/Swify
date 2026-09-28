@@ -28,6 +28,8 @@ class ScreenCaptureMeta(BaseModel):
     display_height: int | None = None
     scale_factor: float = 1.0
     coordinate_space: str = "virtual_screen_primary"
+    capture_origin_x: int | None = None
+    capture_origin_y: int | None = None
 
 
 class GuidanceAction(StrEnum):

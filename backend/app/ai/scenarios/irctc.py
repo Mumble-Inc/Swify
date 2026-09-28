@@ -18,7 +18,7 @@ from app.ai.scenario_ids import IRCTC_SCENARIO
 
 
 class IrctcTaskPlanner:
-    async def plan_steps(self, goal: str) -> list[TaskStep]:
+    async def plan_steps(self, goal: str, **kwargs: object) -> list[TaskStep]:
         return [
             TaskStep(
                 id="step-1",

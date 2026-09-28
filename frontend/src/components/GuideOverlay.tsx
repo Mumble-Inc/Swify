@@ -5,6 +5,8 @@ import {
   placeInstructionNearTarget,
   type InstructionPlacement,
 } from "../lib/coordinates";
+import { SwifyOrb } from "./swify/SwifyOrb";
+import { isSwifyDebugUi } from "../lib/swifyDebug";
 import "./GuideOverlay.css";
 
 export type GuideOverlayDebugInfo = {
@@ -27,8 +29,6 @@ type GuideOverlayProps = {
   viewportHeight: number;
   showDebug?: boolean;
   debugInfo?: GuideOverlayDebugInfo | null;
-  /** Space completes step (MVP test shortcut), not proof of clicking the target. */
-  completionHint?: string;
 };
 
 export function GuideOverlay({
@@ -36,30 +36,51 @@ export function GuideOverlay({
   target,
   visible,
   stepId,
-  action,
   viewportWidth,
   viewportHeight,
   showDebug = false,
   debugInfo,
-  completionHint = "Press Space when you’ve completed this step (MVP shortcut — not click verification).",
 }: GuideOverlayProps) {
   const cardRef = useRef<HTMLDivElement>(null);
+  const [cardSize, setCardSize] = useState({ width: 220, height: 36 });
   const [placement, setPlacement] = useState<InstructionPlacement | null>(null);
+  const debugOn = showDebug && isSwifyDebugUi();
+
+  useLayoutEffect(() => {
+    const el = cardRef.current;
+    if (!visible || !el) return undefined;
+
+    const measure = () => {
+      const width = el.offsetWidth || 220;
+      const height = el.offsetHeight || 36;
+      setCardSize({ width, height });
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [visible, instruction, stepId]);
 
   useLayoutEffect(() => {
     if (!visible) return;
-    const height = cardRef.current?.offsetHeight ?? 132;
     setPlacement(
-      placeInstructionNearTarget(target, {
-        width: viewportWidth,
-        height: viewportHeight,
-      }, height),
+      placeInstructionNearTarget(
+        target,
+        { width: viewportWidth, height: viewportHeight },
+        cardSize,
+      ),
     );
-  }, [visible, target, viewportWidth, viewportHeight, instruction, stepId]);
+  }, [visible, target, viewportWidth, viewportHeight, cardSize, instruction, stepId]);
 
   if (!visible) {
     return null;
   }
+
+  const hasTarget = target && target.width > 0 && target.height > 0;
+  const statusOnly = Boolean(instruction && !hasTarget);
+  const centerX = hasTarget ? target.x + target.width / 2 : 0;
+  const centerY = hasTarget ? target.y + target.height / 2 : 0;
 
   const instructionStyle = placement
     ? {
@@ -68,24 +89,39 @@ export function GuideOverlay({
         right: placement.right,
         bottom: "auto",
         maxWidth: placement.maxWidth,
+        transform: placement.transform,
       }
     : undefined;
 
   return (
     <div className="guide-overlay" aria-live="polite">
-      {target && (
-        <div
-          className="guide-highlight"
-          style={{
-            left: target.x,
-            top: target.y,
-            width: target.width,
-            height: target.height,
-          }}
-        />
+      {hasTarget && (
+        <>
+          <div
+            className="guide-spotlight"
+            style={{
+              // CSS mask positions use % of element box; spotlight layer is full viewport.
+              ["--spot-x" as string]: `${centerX}px`,
+              ["--spot-y" as string]: `${centerY}px`,
+              ["--spot-w" as string]: `${target.width + 48}px`,
+              ["--spot-h" as string]: `${target.height + 48}px`,
+            }}
+          />
+          <div
+            className="guide-highlight"
+            style={{
+              left: target.x,
+              top: target.y,
+              width: target.width,
+              height: target.height,
+            }}
+          >
+            <span className="guide-highlight__ring" aria-hidden />
+          </div>
+        </>
       )}
 
-      {showDebug && target && debugInfo && (
+      {debugOn && target && debugInfo && (
         <div
           className="guide-debug-label"
           style={{
@@ -105,21 +141,17 @@ export function GuideOverlay({
         </div>
       )}
 
-      <div
-        ref={cardRef}
-        className="guide-instruction"
-        data-placement={placement?.placement ?? "top-band"}
-        style={instructionStyle}
-      >
-        {instruction && <p className="guide-instruction-text">{instruction}</p>}
-        {(stepId || action) && (
-          <p className="guide-meta">
-            {stepId && <span>Step: {stepId}</span>}
-            {action && <span> · Action: {action}</span>}
-          </p>
-        )}
-        <p className="guide-hint">{completionHint}</p>
-      </div>
+      {instruction && (
+        <div
+          ref={cardRef}
+          className={`guide-instruction${statusOnly ? " guide-instruction--status" : ""}`}
+          data-placement={placement?.placement ?? "top-band"}
+          style={instructionStyle}
+        >
+          <SwifyOrb state="guiding" size="sm" />
+          <p className="guide-instruction-text">{instruction}</p>
+        </div>
+      )}
     </div>
   );
 }

@@ -19,7 +19,7 @@ class ScreenUnderstanding(Protocol):
 
 
 class TaskPlanner(Protocol):
-    async def plan_steps(self, goal: str) -> list[TaskStep]:
+    async def plan_steps(self, goal: str, **kwargs: Any) -> list[TaskStep]:
         """Break a user goal into ordered tutoring steps."""
 
 

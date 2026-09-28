@@ -3,6 +3,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from app.config import get_settings
 from app.deps import get_task_service
 from app.services.guidance_debug import get_guidance_debug
+from app.services.verification_debug import latest_verification, verification_event_log
 from app.schemas.common import TaskState, VerificationResult
 from app.schemas.requests import (
     CreateTaskRequest,
@@ -86,4 +87,7 @@ def task_diagnostics(task_id: str) -> dict:
     payload = get_guidance_debug(task_id)
     if payload is None:
         raise HTTPException(status_code=404, detail="No diagnostics for task")
+    payload = dict(payload)
+    payload["verification"] = latest_verification(task_id)
+    payload["verification_events"] = verification_event_log(task_id)
     return payload

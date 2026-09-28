@@ -104,5 +104,15 @@ def resolve_scenario(goal: str) -> TutoringScenario:
     return _generic_bundle()
 
 
+def scenario_for_id(scenario_id: str) -> TutoringScenario | None:
+    needle = (scenario_id or "").strip()
+    if not needle:
+        return None
+    for scenario in _SCENARIOS:
+        if scenario.id == needle:
+            return scenario
+    return None
+
+
 def scenario_id_for_goal(goal: str) -> str:
     return resolve_scenario(goal).id

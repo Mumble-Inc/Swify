@@ -25,6 +25,9 @@ def test_resolve_absolute_frame_path(tmp_path: Path):
 
 def test_frames_directory_override(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("SWIFY_FRAMES_DIR", str(tmp_path))
+    from app.config import get_settings
+
+    get_settings.cache_clear()
     clear_frames_directory_cache()
     assert get_frames_directory() == tmp_path.resolve()
     clear_frames_directory_cache()
@@ -54,7 +57,9 @@ def test_start_task_grounds_from_on_disk_frame_not_deterministic_fallback(client
     )
 
     started = client.post(f"/api/v1/tasks/{task_id}/start").json()
+    assert started["steps"][0]["id"] == "nav-open-address"
     guide = started["steps"][0]["guidance"]
+    assert "First, open Google" in guide["instruction"]
     assert guide["target"] is not None
     assert guide["target"]["x"] != 420
     assert guide["target"]["x"] >= 100

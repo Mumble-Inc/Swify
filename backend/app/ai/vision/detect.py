@@ -8,6 +8,8 @@ from typing import Any
 
 from PIL import Image, ImageDraw, ImageOps
 
+from app.ai.bounds_validation import bounds_cover_nearly_full_screen
+
 logger = logging.getLogger(__name__)
 
 COORDINATE_SPACE = "virtual_screen_primary"
@@ -102,6 +104,13 @@ def _text_blob_elements(image: Image.Image) -> list[dict[str, Any]]:
     width, height = x1 - x0, y1 - y0
     if width < 8 or height < 8:
         return []
+    w_img, h_img = image.size
+    if bounds_cover_nearly_full_screen(
+        {"width": width, "height": height},
+        image_width=w_img,
+        image_height=h_img,
+    ):
+        return []
     return [
         _element(
             role="text",
@@ -113,6 +122,139 @@ def _text_blob_elements(image: Image.Image) -> list[dict[str, Any]]:
             confidence=0.55,
         )
     ]
+
+
+def _row_is_field_pixel(lum: float, *, dark: bool) -> bool:
+    if dark:
+        return 32 <= lum <= 118
+    return 205 <= lum <= 248
+
+
+def _longest_field_run_on_row(
+    pixels: Any,
+    y: int,
+    width: int,
+    *,
+    dark: bool,
+    sample_step: int = 1,
+) -> tuple[int, int]:
+    """Return (run_length, start_x) for the longest contiguous field-like span on row y."""
+    best = 0
+    best_start = 0
+    cur = 0
+    cur_start = 0
+    x = 0
+    while x < width:
+        lum = _luminance(pixels[x, y])
+        if _row_is_field_pixel(lum, dark=dark):
+            if cur == 0:
+                cur_start = x
+            cur += sample_step
+        else:
+            if cur > best:
+                best = cur
+                best_start = cur_start
+            cur = 0
+        x += sample_step
+    if cur > best:
+        best = cur
+        best_start = cur_start
+    if sample_step > 1:
+        best = min(width, best + sample_step)
+    return best, best_start
+
+
+def detect_browser_chrome_fields(
+    image: Image.Image,
+    *,
+    chrome_top: int,
+    chrome_bottom: int,
+    max_band_height: int | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Wide toolbar/address bands in the browser chrome (light or dark theme).
+    Does not use fixed Safari coordinates — only horizontal structure in the chrome band.
+    """
+    rgb = image.convert("RGB")
+    w, h = rgb.size
+    pixels = rgb.load()
+    min_field_width = max(120, int(w * 0.18))
+    min_field_height = 14
+    max_field_height = max_band_height if max_band_height else max(72, int(h * 0.06))
+    y_end = min(h, max(chrome_top + 1, chrome_bottom))
+
+    menu_bottom = max(52, int(round(h * 0.034)))
+    scan_start = max(0, menu_bottom - 4)
+    row_hits: list[tuple[int, int, int, int]] = []
+    y = scan_start
+    while y < y_end:
+        for dark in (True, False):
+            run_len, run_x = _longest_field_run_on_row(
+                pixels,
+                y,
+                w,
+                dark=dark,
+                sample_step=max(1, w // 400),
+            )
+            if run_len >= min_field_width:
+                row_hits.append((y, run_x, run_len, 1 if dark else 0))
+        y += 2
+
+    if not row_hits:
+        return []
+
+    bands: list[tuple[int, int, int, int, int]] = []
+    row_hits.sort(key=lambda item: (item[0], -item[2]))
+    idx = 0
+    while idx < len(row_hits):
+        y0, x0, run_len, theme = row_hits[idx]
+        y1 = y0 + 2
+        x_min, x_max = x0, x0 + run_len
+        j = idx + 1
+        while j < len(row_hits) and row_hits[j][0] <= y1 + 2:
+            y_row, rx, rlen, th = row_hits[j]
+            if th == theme:
+                x_min = min(x_min, rx)
+                x_max = max(x_max, rx + rlen)
+                y1 = y_row + 2
+            j += 1
+        band_h = y1 - y0
+        band_w = x_max - x_min
+        center_y = y0 + band_h / 2
+        if center_y < chrome_top:
+            idx = j
+            continue
+        if min_field_height <= band_h <= max_field_height and band_w >= min_field_width:
+            bands.append((x_min, y0, band_w, band_h, theme))
+        idx = j
+
+    if not bands and row_hits:
+        y_row, x_row, run_len, theme = max(row_hits, key=lambda item: item[2])
+        est_h = min(max_field_height, max(min_field_height, 36))
+        y_band = max(0, y_row - 2)
+        if y_band + est_h / 2 >= chrome_top:
+            bands.append((x_row, y_band, run_len, est_h, theme))
+
+    elements: list[dict[str, Any]] = []
+    seen: set[tuple[int, int, int, int]] = set()
+    for x, y, width, height, theme in bands:
+        key = (x // 8, y // 4, width // 16, height // 4)
+        if key in seen:
+            continue
+        seen.add(key)
+        elements.append(
+            _element(
+                role="address_bar",
+                label="Browser address field",
+                x=x,
+                y=y,
+                width=width,
+                height=height,
+                confidence=0.68 if theme else 0.64,
+            )
+        )
+    elements.sort(key=lambda el: (-float(el.get("confidence", 0)), el["bounds"]["y"]))
+    return elements
 
 
 def _field_like_regions(image: Image.Image) -> list[dict[str, Any]]:
@@ -222,6 +364,17 @@ def detect_ui_elements(image: Image.Image) -> list[dict[str, Any]]:
     for el in labels:
         if el.get("role") == "search_button":
             add_unique(el)
+
+    w_img, h_img = image.size
+    elements = [
+        el
+        for el in elements
+        if not bounds_cover_nearly_full_screen(
+            el.get("bounds") or {},
+            image_width=w_img,
+            image_height=h_img,
+        )
+    ]
 
     elements.sort(key=lambda e: float(e.get("confidence", 0)), reverse=True)
     return elements

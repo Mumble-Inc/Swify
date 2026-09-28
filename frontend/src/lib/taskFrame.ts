@@ -35,6 +35,8 @@ export async function captureTaskFrame(): Promise<TaskFrameCapture | null> {
     display_height: shot.height,
     scale_factor: shot.scale_factor,
     coordinate_space: "virtual_screen_primary",
+    capture_origin_x: shot.x,
+    capture_origin_y: shot.y,
   };
 
   patchGuideDiagnostics({ screen });

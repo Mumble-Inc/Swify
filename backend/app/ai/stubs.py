@@ -35,7 +35,7 @@ class StubScreenUnderstanding:
 
 
 class StubTaskPlanner:
-    async def plan_steps(self, goal: str) -> list[TaskStep]:
+    async def plan_steps(self, goal: str, **kwargs: object) -> list[TaskStep]:
         goal_lower = goal.lower()
         if "google" in goal_lower or "search" in goal_lower:
             return [

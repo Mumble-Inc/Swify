@@ -16,7 +16,7 @@ from app.schemas.common import (
 
 
 class GenericTaskPlanner:
-    async def plan_steps(self, goal: str) -> list[TaskStep]:
+    async def plan_steps(self, goal: str, **kwargs: object) -> list[TaskStep]:
         return [
             TaskStep(
                 id="step-1",

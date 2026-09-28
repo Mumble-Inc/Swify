@@ -32,6 +32,16 @@ def _is_google_search_intent(text: str) -> bool:
     lowered = text.lower()
     if is_google_search_demo(text):
         return True
+    if lowered == "use google to find information":
+        return True
+    if "use google" in lowered and "information" in lowered:
+        return True
+    if "google" in lowered and "find" in lowered and "information" in lowered:
+        return True
+    if "google" in lowered and "search" in lowered:
+        return True
+    if "search" in lowered and "google" in lowered:
+        return True
     if "how do i google" in lowered:
         return True
     if "google" in lowered and any(w in lowered for w in ("something", "anything", "query")):

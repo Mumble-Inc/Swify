@@ -11,6 +11,7 @@ from pydantic import BaseModel, Field, field_validator
 class UIRole(StrEnum):
     BUTTON = "button"
     TEXT_FIELD = "text_field"
+    ADDRESS_BAR = "address_bar"
     SEARCH_BOX = "search_box"
     LINK = "link"
     CHECKBOX = "checkbox"
@@ -45,6 +46,8 @@ class DetectedUIElement(BaseModel):
         raw = str(value).strip().lower().replace(" ", "_").replace("-", "_")
         aliases = {
             "search_field": UIRole.SEARCH_BOX,
+            "url_bar": UIRole.ADDRESS_BAR,
+            "url_field": UIRole.ADDRESS_BAR,
             "input": UIRole.TEXT_FIELD,
             "textfield": UIRole.TEXT_FIELD,
             "text_box": UIRole.TEXT_FIELD,
@@ -73,5 +76,12 @@ class DetectedUIElement(BaseModel):
         }
 
 
+class VlmPageContext(BaseModel):
+    visible_site_or_url_hint: str = ""
+    is_google_search_homepage: bool | None = None
+    summary: str = ""
+
+
 class VlmAnalysisResult(BaseModel):
+    page: VlmPageContext | None = None
     elements: list[DetectedUIElement] = Field(default_factory=list)

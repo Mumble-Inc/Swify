@@ -115,8 +115,6 @@ export async function targetToCssRect(
   }
 
   const layout = await readOverlayLayout(screen);
-  const win = getCurrentWindow();
-  await win.setIgnoreCursorEvents(true);
 
   return {
     rect: backendTargetToOverlayCss(target, layout.coordinateContext),

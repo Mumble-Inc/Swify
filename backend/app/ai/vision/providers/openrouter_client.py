@@ -10,7 +10,7 @@ import httpx
 
 from app.ai.vision.elements import DetectedUIElement
 from app.ai.vision.providers.openrouter_errors import format_openrouter_http_error
-from app.ai.vision.vlm_parse import parse_vlm_elements
+from app.ai.vision.vlm_parse import parse_vlm_analysis
 from app.ai.vision.vlm_prompt import build_vlm_system_prompt, build_vlm_user_prompt
 
 logger = logging.getLogger(__name__)
@@ -72,6 +72,7 @@ def build_chat_payload(
 class SingleModelResult:
     model: str
     elements: list[DetectedUIElement]
+    page: dict | None = None
     http_status: int | None = None
     error_reason: str = ""
     success: bool = False
@@ -151,7 +152,7 @@ async def call_openrouter_vlm(
         text_parts = [part.get("text", "") for part in content if isinstance(part, dict)]
         content = "\n".join(text_parts)
 
-    elements = parse_vlm_elements(
+    page, elements = parse_vlm_analysis(
         str(content),
         image_width=image_width,
         image_height=image_height,
@@ -160,6 +161,7 @@ async def call_openrouter_vlm(
         return SingleModelResult(
             model=model,
             elements=[],
+            page=page,
             error_reason="parsed zero UI elements",
         )
-    return SingleModelResult(model=model, elements=elements, success=True)
+    return SingleModelResult(model=model, elements=elements, page=page, success=True)

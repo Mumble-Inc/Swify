@@ -10,8 +10,14 @@ export type GuideDiagnostics = {
   overlayCssTarget: CssRect | null;
   layout: OverlayLayoutSnapshot | null;
   understandingSource: string | null;
+  /** Full pipeline object from WS guide.payload.pipeline or /diagnostics */
   backendDiagnostics: Record<string, unknown> | null;
+  detectedElements: Array<Record<string, unknown>>;
+  groundingCandidates: Array<Record<string, unknown>>;
   lastCapturePreviewBase64: string | null;
+  verificationFrameRef: string | null;
+  verificationFrameCapturedAt: string | null;
+  verificationWait: Record<string, unknown> | null;
   lastError: string | null;
   stepLifecycle: string[];
 };
@@ -28,7 +34,12 @@ let state: GuideDiagnostics = {
   layout: null,
   understandingSource: null,
   backendDiagnostics: null,
+  detectedElements: [],
+  groundingCandidates: [],
   lastCapturePreviewBase64: null,
+  verificationFrameRef: null,
+  verificationFrameCapturedAt: null,
+  verificationWait: null,
   lastError: null,
   stepLifecycle: [],
 };

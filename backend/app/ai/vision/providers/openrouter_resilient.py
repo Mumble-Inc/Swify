@@ -51,6 +51,7 @@ class ResilientOpenRouterVisionLanguageModel:
         self._candidate_models_override = candidate_models
         self.attempt_log = VlmAttemptLog()
         self._accumulate_vlm_attempt_trace = False
+        self.last_page_context: dict | None = None
 
     def begin_vlm_attempt_trace(self) -> None:
         """Reset trace and append across multiple ``analyze_screen`` calls (live harness)."""
@@ -95,6 +96,7 @@ class ResilientOpenRouterVisionLanguageModel:
 
         if not self._accumulate_vlm_attempt_trace:
             self.attempt_log = VlmAttemptLog()
+        self.last_page_context = None
         if self._candidate_models_override is not None:
             candidates = list(self._candidate_models_override)
         else:
@@ -124,6 +126,7 @@ class ResilientOpenRouterVisionLanguageModel:
                         VlmAttempt(model=model_id, outcome="success")
                     )
                     self.attempt_log.success_model = model_id
+                    self.last_page_context = getattr(result, "page", None)
                     logger.info("[vlm] success (%s)", model_id)
                     return result.elements
 

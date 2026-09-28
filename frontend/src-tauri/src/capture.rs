@@ -9,6 +9,8 @@ use serde::Serialize;
 use tauri::{AppHandle, Manager, WebviewWindow};
 use xcap::Monitor;
 
+use crate::screen_capture_access::ensure_screen_capture_access;
+
 /// In-memory capture. The PNG is not written to disk.
 #[derive(Serialize)]
 pub struct MonitorCapture {
@@ -30,8 +32,6 @@ impl Drop for RestoreOverlay {
     fn drop(&mut self) {
         let _ = self.0.show();
         let _ = self.0.set_always_on_top(true);
-        // Windows can clear click-through when the window is shown again.
-        let _ = self.0.set_ignore_cursor_events(true);
     }
 }
 
@@ -57,6 +57,7 @@ pub async fn capture_monitor(
 }
 
 fn capture_blocking(monitor_id: Option<u32>) -> Result<MonitorCapture, String> {
+    ensure_screen_capture_access()?;
     let monitor = select_monitor(monitor_id)?;
     let image = monitor.capture_image().map_err(|err| err.to_string())?;
 

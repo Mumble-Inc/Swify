@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-capture-monitor"
 description = "Screen capture and persisting PNG frames for the Python backend."
-commands.allow = ["capture_monitor", "persist_capture_png"]
+commands.allow = ["capture_monitor", "persist_capture_png", "overlay_pointer_logical", "screen_capture_status_cmd"]

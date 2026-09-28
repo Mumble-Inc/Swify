@@ -22,15 +22,19 @@ export type ScreenCaptureMeta = {
   display_height?: number | null;
   scale_factor?: number;
   coordinate_space?: string;
+  capture_origin_x?: number | null;
+  capture_origin_y?: number | null;
 };
 
 export type GuidancePayload = {
   type?: string;
+  task_id?: string;
   step_id: string;
   instruction: string;
   target: TargetBounds | null;
   action?: string;
   wait_for?: string;
+  frame_ref?: string | null;
 };
 
 export type TaskStep = {

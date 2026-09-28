@@ -1,6 +1,14 @@
+mod accessibility;
 mod capture;
+mod pointer;
+mod screen_capture_access;
 
 use tauri::Manager;
+
+/// Used by `--screen-capture-preflight` (same Mach-O as the .app) for TCC diagnostics.
+pub fn screen_capture_preflight_diagnostic() -> bool {
+    screen_capture_access::screen_capture_preflight()
+}
 
 // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
 #[tauri::command]
@@ -31,7 +39,10 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             greet,
             capture::capture_monitor,
-            capture::persist_capture_png
+            capture::persist_capture_png,
+            pointer::overlay_pointer_logical,
+            accessibility::safari_address_field_focused,
+            screen_capture_access::screen_capture_status_cmd
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -4,20 +4,35 @@ import {
   WsClientMessage,
   WsServerEnvelope,
 } from "./types";
+import {
+  VERIFICATION_ACK_TIMEOUT_MS,
+  VERIFICATION_ACTIVE_TIMEOUT_MS,
+  VerificationWaitDiagnostics,
+  applyVerificationWaitEvent,
+  deadlineForVerificationWait,
+  initialVerificationWaitDiagnostics,
+  verificationWaitTimedOut,
+} from "../lib/verificationWait";
+import { verificationWaiterKey } from "../lib/stepLifecycle";
 
 export type WsHandler = (envelope: WsServerEnvelope) => void;
+
+type VerificationWaitHandle = {
+  waiterKey: string;
+  taskId: string;
+  stepId: string;
+  resolve: (result: VerificationResult) => void;
+  reject: (err: Error) => void;
+  timer: ReturnType<typeof setTimeout>;
+  diagnostics: VerificationWaitDiagnostics;
+  onDiagnostics?: (diag: VerificationWaitDiagnostics) => void;
+};
 
 export class SwifyWsClient {
   private ws: WebSocket | null = null;
   private handlers = new Map<string, Set<WsHandler>>();
-  private verificationWaiters = new Map<
-    string,
-    {
-      resolve: (result: VerificationResult) => void;
-      reject: (err: Error) => void;
-      timer: ReturnType<typeof setTimeout>;
-    }
-  >();
+  private verificationWaiters = new Map<string, VerificationWaitHandle>();
+  private pendingVerificationResults = new Map<string, VerificationResult>();
 
   connect(sessionId: string): Promise<void> {
     return new Promise((resolve, reject) => {
@@ -37,6 +52,10 @@ export class SwifyWsClient {
             payload: { message: "Invalid JSON from server" },
           });
           return;
+        }
+
+        if (envelope.type === "verification_started") {
+          this.noteVerificationStarted(envelope);
         }
 
         if (envelope.type === "verification_result") {
@@ -107,18 +126,75 @@ export class SwifyWsClient {
     });
   }
 
+  /**
+   * Register before sendVerificationRequest to avoid missing fast results.
+   * Two-phase timeout: ack (verification_started) then active (verification_result).
+   */
   waitForVerificationResult(
+    taskId: string,
     stepId: string,
-    timeoutMs = 15_000,
+    options?: {
+      onDiagnostics?: (diag: VerificationWaitDiagnostics) => void;
+    },
   ): Promise<VerificationResult> {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        this.verificationWaiters.delete(stepId);
-        reject(new Error("Timed out waiting for verification_result"));
-      }, timeoutMs);
+    const waiterKey = verificationWaiterKey(taskId, stepId);
+    const pending = this.pendingVerificationResults.get(waiterKey);
+    if (pending) {
+      if (pending.step_id !== stepId) {
+        this.pendingVerificationResults.delete(waiterKey);
+      } else {
+        this.pendingVerificationResults.delete(waiterKey);
+        return Promise.resolve(pending);
+      }
+    }
 
-      this.verificationWaiters.set(stepId, { resolve, reject, timer });
+    const existing = this.verificationWaiters.get(waiterKey);
+    if (existing) {
+      clearTimeout(existing.timer);
+      existing.reject(new Error("Verification wait superseded by a new request"));
+      this.verificationWaiters.delete(waiterKey);
+    }
+
+    return new Promise((resolve, reject) => {
+      const startedAtMs = performance.now();
+      const diagnostics = initialVerificationWaitDiagnostics(stepId, startedAtMs);
+      options?.onDiagnostics?.(diagnostics);
+
+      const scheduleTimer = (handle: VerificationWaitHandle) => {
+        clearTimeout(handle.timer);
+        const deadline = deadlineForVerificationWait(handle.diagnostics);
+        const delay = Math.max(0, deadline - performance.now());
+        handle.timer = setTimeout(() => {
+          const timed = verificationWaitTimedOut(handle.diagnostics, performance.now());
+          handle.diagnostics = timed;
+          handle.onDiagnostics?.(timed);
+          this.verificationWaiters.delete(waiterKey);
+          reject(new Error(timed.error ?? "Verification wait timed out"));
+        }, delay);
+      };
+
+      const handle: VerificationWaitHandle = {
+        waiterKey,
+        taskId,
+        stepId,
+        resolve,
+        reject,
+        timer: setTimeout(() => undefined, 0),
+        diagnostics,
+        onDiagnostics: options?.onDiagnostics,
+      };
+
+      scheduleTimer(handle);
+      this.verificationWaiters.set(waiterKey, handle);
     });
+  }
+
+  getLastVerificationWaitDiagnostics(
+    taskId: string,
+    stepId: string,
+  ): VerificationWaitDiagnostics | null {
+    const handle = this.verificationWaiters.get(verificationWaiterKey(taskId, stepId));
+    return handle?.diagnostics ?? null;
   }
 
   close(): void {
@@ -126,6 +202,7 @@ export class SwifyWsClient {
     this.ws?.close();
     this.ws = null;
     this.handlers.clear();
+    this.pendingVerificationResults.clear();
   }
 
   private emit(type: string, envelope: WsServerEnvelope): void {
@@ -136,27 +213,65 @@ export class SwifyWsClient {
     }
   }
 
+  private noteVerificationStarted(envelope: WsServerEnvelope): void {
+    const stepId = String(envelope.payload.step_id ?? "");
+    const taskId = String(envelope.task_id ?? "");
+    const handle = this.verificationWaiters.get(verificationWaiterKey(taskId, stepId));
+    if (!handle) return;
+
+    handle.diagnostics = applyVerificationWaitEvent(handle.diagnostics, {
+      type: "verification_started",
+      stepId,
+      atMs: performance.now(),
+    });
+    handle.onDiagnostics?.(handle.diagnostics);
+
+    clearTimeout(handle.timer);
+    const deadline = deadlineForVerificationWait(handle.diagnostics);
+    const delay = Math.max(0, deadline - performance.now());
+    handle.timer = setTimeout(() => {
+      const timed = verificationWaitTimedOut(handle.diagnostics, performance.now());
+      handle.diagnostics = timed;
+      handle.onDiagnostics?.(timed);
+      this.verificationWaiters.delete(handle.waiterKey);
+      handle.reject(new Error(timed.error ?? "Verification wait timed out"));
+    }, delay);
+  }
+
   private resolveVerificationWaiter(envelope: WsServerEnvelope): void {
     const stepId = String(envelope.payload.step_id ?? "");
-    const waiter = this.verificationWaiters.get(stepId);
-    if (!waiter) return;
-
-    clearTimeout(waiter.timer);
-    this.verificationWaiters.delete(stepId);
-
+    const taskId = String(envelope.task_id ?? "");
+    const waiterKey = verificationWaiterKey(taskId, stepId);
     const result: VerificationResult = {
       step_id: stepId,
       status: envelope.payload.status as VerificationResult["status"],
       message: String(envelope.payload.message ?? ""),
       details: (envelope.payload.details as Record<string, unknown>) ?? {},
     };
-    waiter.resolve(result);
+
+    const handle = this.verificationWaiters.get(waiterKey);
+    if (!handle) {
+      this.pendingVerificationResults.set(waiterKey, result);
+      return;
+    }
+
+    clearTimeout(handle.timer);
+    handle.diagnostics = applyVerificationWaitEvent(handle.diagnostics, {
+      type: "verification_result",
+      stepId,
+      result,
+      atMs: performance.now(),
+    });
+    handle.onDiagnostics?.(handle.diagnostics);
+    this.verificationWaiters.delete(waiterKey);
+
+    handle.resolve(result);
   }
 
   private rejectAllVerificationWaiters(err: Error): void {
-    for (const [, waiter] of this.verificationWaiters) {
-      clearTimeout(waiter.timer);
-      waiter.reject(err);
+    for (const [, handle] of this.verificationWaiters) {
+      clearTimeout(handle.timer);
+      handle.reject(err);
     }
     this.verificationWaiters.clear();
   }
@@ -169,3 +284,5 @@ export async function connectSwifyWs(
   await client.connect(sessionId);
   return client;
 }
+
+export { VERIFICATION_ACK_TIMEOUT_MS, VERIFICATION_ACTIVE_TIMEOUT_MS };

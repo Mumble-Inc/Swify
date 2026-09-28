@@ -9,7 +9,12 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.ai.vision.elements import DetectedUIElement, ElementBounds, VlmAnalysisResult
+from app.ai.vision.elements import (
+    DetectedUIElement,
+    ElementBounds,
+    VlmAnalysisResult,
+    VlmPageContext,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +29,30 @@ def extract_json_payload(raw: str) -> Any:
     return json.loads(text)
 
 
+def parse_vlm_page_context(raw: str) -> dict[str, Any] | None:
+    """Extract optional page block from VLM JSON."""
+    try:
+        payload = extract_json_payload(raw)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if isinstance(payload, list):
+        return None
+    if not isinstance(payload, dict):
+        return None
+    page = payload.get("page")
+    if not isinstance(page, dict):
+        return None
+    try:
+        parsed = VlmPageContext.model_validate(page)
+    except ValidationError:
+        return {
+            key: page.get(key)
+            for key in ("visible_site_or_url_hint", "is_google_search_homepage", "summary")
+            if key in page
+        }
+    return parsed.model_dump(mode="json")
+
+
 def parse_vlm_elements(
     raw: str,
     *,
@@ -31,26 +60,49 @@ def parse_vlm_elements(
     image_height: int,
 ) -> list[DetectedUIElement]:
     """Parse VLM output; drop invalid elements instead of raising."""
+    page, elements = parse_vlm_analysis(
+        raw,
+        image_width=image_width,
+        image_height=image_height,
+    )
+    return elements
+
+
+def parse_vlm_analysis(
+    raw: str,
+    *,
+    image_width: int,
+    image_height: int,
+) -> tuple[dict[str, Any] | None, list[DetectedUIElement]]:
+    """Parse page context and validated elements from VLM JSON."""
     try:
         payload = extract_json_payload(raw)
     except (json.JSONDecodeError, ValueError) as exc:
         logger.warning("VLM JSON parse failed: %s", exc)
-        return []
+        return None, []
 
     if isinstance(payload, list):
         payload = {"elements": payload}
+
+    page = parse_vlm_page_context(raw)
 
     try:
         parsed = VlmAnalysisResult.model_validate(payload)
     except ValidationError as exc:
         logger.warning("VLM schema validation failed: %s", exc)
-        return _parse_elements_loose(payload, image_width=image_width, image_height=image_height)
+        return page, _parse_elements_loose(
+            payload, image_width=image_width, image_height=image_height
+        )
 
-    return [
+    if page is None and parsed.page is not None:
+        page = parsed.page.model_dump(mode="json")
+
+    elements = [
         el
         for el in parsed.elements
         if _bounds_valid(el.bounds, image_width=image_width, image_height=image_height)
     ]
+    return page, elements
 
 
 def _parse_elements_loose(

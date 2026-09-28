@@ -25,7 +25,7 @@ VALID_BODY = json.dumps(
                 "role": "search_box",
                 "description": "search",
                 "text": "Search",
-                "bounds": {"x": 1, "y": 2, "width": 10, "height": 10},
+                "bounds": {"x": 80, "y": 80, "width": 120, "height": 28},
                 "confidence": 0.9,
             }
         ]
@@ -75,7 +75,7 @@ async def test_multiple_analyze_screen_preserves_full_trace():
                         role=UIRole.SEARCH_BOX,
                         description="x",
                         text="Search",
-                        bounds=ElementBounds(x=1, y=2, width=10, height=10),
+                        bounds=ElementBounds(x=80, y=80, width=120, height=28),
                         confidence=0.9,
                     )
                 ],
@@ -144,7 +144,7 @@ async def test_analyze_screen_resets_trace_without_accumulate_session():
                         role=UIRole.SEARCH_BOX,
                         description="x",
                         text="Search",
-                        bounds=ElementBounds(x=1, y=2, width=10, height=10),
+                        bounds=ElementBounds(x=80, y=80, width=120, height=28),
                         confidence=0.9,
                     )
                 ],
@@ -197,7 +197,7 @@ async def test_first_model_succeeds():
                         role=UIRole.SEARCH_BOX,
                         description="x",
                         text="Search",
-                        bounds=ElementBounds(x=1, y=2, width=10, height=10),
+                        bounds=ElementBounds(x=80, y=80, width=120, height=28),
                         confidence=0.9,
                     )
                 ],
@@ -254,7 +254,7 @@ async def test_429_then_second_succeeds():
                         role=UIRole.SEARCH_BOX,
                         description="x",
                         text="Search",
-                        bounds=ElementBounds(x=1, y=2, width=10, height=10),
+                        bounds=ElementBounds(x=80, y=80, width=120, height=28),
                         confidence=0.9,
                     )
                 ],
@@ -312,7 +312,7 @@ async def test_402_then_second_succeeds():
                         role=UIRole.SEARCH_BOX,
                         description="x",
                         text="Search",
-                        bounds=ElementBounds(x=1, y=2, width=10, height=10),
+                        bounds=ElementBounds(x=80, y=80, width=120, height=28),
                         confidence=0.9,
                     )
                 ],
@@ -369,7 +369,7 @@ async def test_403_then_second_succeeds():
                         role=UIRole.SEARCH_BOX,
                         description="x",
                         text="Search",
-                        bounds=ElementBounds(x=1, y=2, width=10, height=10),
+                        bounds=ElementBounds(x=80, y=80, width=120, height=28),
                         confidence=0.9,
                     )
                 ],
@@ -640,7 +640,7 @@ async def test_harness_reports_attempt_trace(tmp_path, monkeypatch):
                         role=UIRole.SEARCH_BOX,
                         description="x",
                         text="Search",
-                        bounds=ElementBounds(x=1, y=2, width=10, height=10),
+                        bounds=ElementBounds(x=80, y=80, width=120, height=28),
                         confidence=0.9,
                     )
                 ],

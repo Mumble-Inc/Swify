@@ -35,6 +35,7 @@ class VisionScreenUnderstanding:
         try:
             with Image.open(path) as img:
                 image = img.convert("RGB")
+                width, height = image.size
                 elements = detect_ui_elements(image)
         except (OSError, UnidentifiedImageError) as exc:
             return {
@@ -49,4 +50,6 @@ class VisionScreenUnderstanding:
             "elements": elements,
             "frame_path": str(path),
             "vision": True,
+            "image_width": width,
+            "image_height": height,
         }
