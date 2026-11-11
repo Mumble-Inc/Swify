@@ -1,0 +1,5 @@
+#!/bin/sh
+# Plays the producer tag when you push (see scripts/install-git-hooks.sh).
+ROOT="$(git rev-parse --show-toplevel 2>/dev/null)" || exit 0
+[ -x "$ROOT/scripts/play-producer-tag.sh" ] && "$ROOT/scripts/play-producer-tag.sh"
+exit 0
