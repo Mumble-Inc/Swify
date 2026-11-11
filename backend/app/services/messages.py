@@ -8,6 +8,8 @@ surfaced strings like `target=null` and `verification_timeout` directly.
 from __future__ import annotations
 
 from app.domain.observation import AxAvailability, Observation
+from app.domain.plan import VerificationSpec
+from app.verification.engine import VerificationOutcome
 
 
 def grounding_failure_message(reason: str, observation: Observation) -> str:
@@ -45,6 +47,19 @@ def grounding_failure_message(reason: str, observation: Observation) -> str:
         "I couldn't work out where to point. "
         "Bring the app you want help with to the front and try again."
     )
+
+
+def step_mismatch_message(spec: VerificationSpec, outcome: VerificationOutcome) -> str:
+    """Copy when the user did something wrong but the lesson can continue."""
+    if spec.mismatch_hint:
+        return spec.mismatch_hint
+    expected = spec.expected_value
+    if expected:
+        return (
+            f"That doesn't match what I asked for. "
+            f"Try again with “{expected}”."
+        )
+    return "That wasn't quite right for this step. Try again."
 
 
 def verification_failure_message(evidence: list[str]) -> str:

@@ -10,7 +10,7 @@ from tests.conftest import element, observation
 async def test_google_goal_on_safari_plans_web_search():
     plan = await build_plan("Use Google to find information", observation())
     assert plan.intent == "web_search"
-    assert plan.steps[0].id == "focus-address-bar"
+    assert plan.steps[0].id == "reach-search-engine-focus-address"
     assert plan.steps[0].instruction == "Click the address bar"
 
 

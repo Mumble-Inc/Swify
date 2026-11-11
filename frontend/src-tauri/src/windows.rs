@@ -95,6 +95,10 @@ fn center_command(window: &WebviewWindow) -> Result<(), String> {
 
 #[tauri::command]
 pub fn show_command_bar(app: AppHandle) -> Result<(), String> {
+    // Record the user's app before this window becomes frontmost. After
+    // `show` + `set_focus`, macOS reports Swify as both frontmost and the
+    // menu-bar owner, and the lesson would otherwise observe itself.
+    crate::accessibility::remember_target_app();
     let window = app
         .get_webview_window(crate::COMMAND_WINDOW)
         .ok_or_else(|| "command window missing".to_string())?;

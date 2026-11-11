@@ -15,7 +15,19 @@ from enum import StrEnum
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.domain.goal import ParsedGoal
 from app.schemas.common import GuidanceAction
+
+
+class StepCapability(StrEnum):
+    """What the user is being taught to do — not automation."""
+
+    FOCUS_CONTROL = "focus_control"
+    ENTER_VALUE = "enter_value"
+    NAVIGATE = "navigate"
+    SUBMIT = "submit"
+    VERIFY_GOAL = "verify_goal"
+    OBSERVE = "observe"
 
 
 class Region(StrEnum):
@@ -64,6 +76,17 @@ class TargetQuery(BaseModel):
         return value
 
 
+class ValueMatchMode(StrEnum):
+    """How strictly an `expected_value` must match what was observed."""
+
+    #: Any non-empty value is acceptable (planner must opt in explicitly).
+    UNCONSTRAINED = "unconstrained"
+    #: Normalized string equality.
+    EXACT = "exact"
+    #: Same intent; wording may differ (e.g. reordering, singular/plural).
+    SEMANTIC = "semantic"
+
+
 class VerificationKind(StrEnum):
     """The evidence that proves a step is done.
 
@@ -78,6 +101,14 @@ class VerificationKind(StrEnum):
     #: The focused element holds any text. Proves typing when the content is the
     #: user's own and so cannot be predicted.
     FOCUS_VALUE_PRESENT = "focus_value_present"
+    #: Focus (or AX) value must match `expected_value` per `value_match`.
+    REQUESTED_VALUE = "requested_value"
+    #: Search was submitted and results correspond to `expected_value`.
+    SEARCH_QUERY_SUBMITTED = "search_query_submitted"
+    #: Address bar URL host matches one of `expected` host fragments.
+    URL_HOST_MATCH = "url_host_match"
+    #: Page title or AX labels contain one of `expected` signals.
+    PAGE_SIGNAL = "page_signal"
     #: The window title contains one of `expected`. Proves navigation.
     WINDOW_TITLE_CONTAINS = "window_title_contains"
     #: A control matching `target` exists on screen. Proves a page/state arrived.
@@ -90,8 +121,13 @@ class VerificationSpec(BaseModel):
     kind: VerificationKind
     #: Lowercase substrings; semantics depend on `kind`.
     expected: list[str] = Field(default_factory=list)
+    #: Primary value the user was asked to enter or search for.
+    expected_value: str = ""
+    value_match: ValueMatchMode = ValueMatchMode.SEMANTIC
     #: Shown when the step is still outstanding. Must be actionable, never a status code.
     pending_hint: str = ""
+    #: Shown when the user did something recoverably wrong (wrong query, wrong field text).
+    mismatch_hint: str = ""
 
 
 class PlannedStep(BaseModel):
@@ -100,6 +136,7 @@ class PlannedStep(BaseModel):
     title: str
     instruction: str
     action: GuidanceAction = GuidanceAction.CLICK
+    capability: StepCapability | None = None
     #: `None` for steps that observe rather than point at something.
     target: TargetQuery | None = None
     verify: VerificationSpec
@@ -110,4 +147,9 @@ class Plan(BaseModel):
 
     intent: str
     summary: str
+    #: Original user goal; used for completion semantics, not re-parsed from copy.
+    goal: str = ""
+    parsed_goal: ParsedGoal | None = None
+    success_condition: str = ""
+    goal_already_satisfied: bool = False
     steps: list[PlannedStep]

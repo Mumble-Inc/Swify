@@ -14,6 +14,7 @@ from app.domain.observation import Observation
 from app.domain.plan import (
     Plan,
     PlannedStep,
+    ValueMatchMode,
     VerificationKind,
     VerificationSpec,
 )
@@ -29,8 +30,18 @@ SEARCH_ENGINE_HOSTS = ("google.", "bing.", "duckduckgo.", "ecosia.", "startpage.
 
 
 def is_browser(observation: Observation) -> bool:
-    app = (observation.ax.app_name or "").lower()
-    return any(name in app for name in BROWSER_APPS)
+    """True when the observed app is a browser or exposes a browser address bar."""
+    names = [
+        (observation.ax.app_name or "").lower(),
+        (observation.focus.app_name if observation.focus else "").lower(),
+    ]
+    if any(name and any(token in name for token in BROWSER_APPS) for name in names):
+        return True
+    if current_url(observation).strip():
+        return True
+    if observation.ax.usable and select_target(observation, BROWSER_ADDRESS_FIELD).found:
+        return True
+    return False
 
 
 def current_url(observation: Observation) -> str:
@@ -58,6 +69,13 @@ def _host(url: str) -> str:
 SEARCH_ENGINE_TITLES = ("google", "bing", "duckduckgo", "ecosia", "startpage")
 
 
+def window_title(observation: Observation) -> str:
+    """Title for page-state checks; focus polls can be fresher than the last snapshot."""
+    if observation.focus and observation.focus.window_title:
+        return observation.focus.window_title
+    return observation.ax.window_title or ""
+
+
 def on_search_engine(observation: Observation) -> bool:
     """Whether a search engine is already open.
 
@@ -69,7 +87,7 @@ def on_search_engine(observation: Observation) -> bool:
     host = _host(current_url(observation))
     if any(engine in host for engine in SEARCH_ENGINE_HOSTS):
         return True
-    title = (observation.ax.window_title or "").lower()
+    title = window_title(observation).lower()
     return any(engine in title for engine in SEARCH_ENGINE_TITLES)
 
 
@@ -77,7 +95,7 @@ def showing_search_results(observation: Observation) -> bool:
     url = current_url(observation).lower()
     if "/search" in url or "?q=" in url:
         return True
-    title = (observation.ax.window_title or "").lower()
+    title = window_title(observation).lower()
     return any(f"- {engine}" in title and "search" in title for engine in SEARCH_ENGINE_TITLES)
 
 
@@ -88,7 +106,8 @@ def extract_search_query(goal: str) -> str:
     goal is generic ("use google to find information"), in which case the instruction
     asks the user what to search for instead of inventing a query.
     """
-    lowered = goal.strip().lower()
+    text = goal.strip()
+    lowered = text.lower()
     for pattern in (
         r"(?:search|look\s*up|find|google)\s+(?:for\s+)?(?:google\s+for\s+)?[\"'“](.+?)[\"'”]",
         r"(?:search|look\s*up)\s+(?:on\s+\w+\s+)?for\s+(.+)$",
@@ -97,9 +116,11 @@ def extract_search_query(goal: str) -> str:
     ):
         match = re.search(pattern, lowered)
         if match:
-            query = match.group(1).strip(" .?!\"'")
-            # Reject placeholder phrasing: these are not things to type.
-            if query and query not in {"information", "something", "anything", "stuff"}:
+            start, end = match.span(1)
+            query = text[start:end].strip(" .?!\"'")
+            if query.lower() in {"information", "something", "anything", "stuff"}:
+                continue
+            if query:
                 return query
     return ""
 
@@ -163,31 +184,29 @@ def _search_steps(index: int, query: str) -> list[PlannedStep]:
             action=GuidanceAction.TYPE,
             target=PAGE_SEARCH_INPUT,
             verify=VerificationSpec(
-                # A results page titles itself "<query> - Google Search", which the
-                # homepage ("Google") does not match. Sub-millisecond to check.
-                kind=VerificationKind.WINDOW_TITLE_CONTAINS,
-                expected=["google search", "search results", "- bing", "at duckduckgo"],
+                kind=VerificationKind.SEARCH_QUERY_SUBMITTED,
+                expected_value=query,
+                value_match=(
+                    ValueMatchMode.SEMANTIC if query else ValueMatchMode.UNCONSTRAINED
+                ),
                 pending_hint=pending,
+                mismatch_hint=(
+                    f"That search doesn't match the requested topic. "
+                    f"Try searching for “{query}”."
+                    if query
+                    else "That doesn't look like the search we need. Try again."
+                ),
             ),
         ),
     ]
 
 
 def plan_web_search(goal: str, observation: Observation) -> Plan:
-    """Steps to run a web search, skipping whatever the user has already done."""
-    query = extract_search_query(goal)
-    steps: list[PlannedStep] = []
+    """Compatibility wrapper — prefer `compose_plan` via `build_plan`."""
+    from app.planning.compose import compose_plan
+    from app.planning.understand import understand_goal
 
-    if not on_search_engine(observation):
-        steps.extend(_open_search_engine_steps(len(steps)))
-
-    steps.extend(_search_steps(len(steps), query))
-
-    return Plan(
-        intent="web_search",
-        summary=f"Search the web for {query}" if query else "Run a web search",
-        steps=steps,
-    )
+    return compose_plan(understand_goal(goal), observation)
 
 
 def plan_open_site(goal: str, site: str, observation: Observation) -> Plan:
@@ -196,6 +215,7 @@ def plan_open_site(goal: str, site: str, observation: Observation) -> Plan:
     return Plan(
         intent="open_site",
         summary=f"Open {host}",
+        goal=goal,
         steps=[
             PlannedStep(
                 id="focus-address-bar",

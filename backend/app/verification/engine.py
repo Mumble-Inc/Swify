@@ -20,15 +20,23 @@ from enum import StrEnum
 
 from app.domain.coordinates import is_within
 from app.domain.observation import AxAvailability, Observation
-from app.domain.plan import PlannedStep, VerificationKind
+from app.domain.plan import PlannedStep, ValueMatchMode, VerificationKind
 from app.grounding.engine import select_target
+from app.planning import browser
+from app.planning.state import page_signals
 from app.schemas.common import TargetBounds
+from app.verification.search_state import observed_search_query, on_search_results_page
+from app.verification.value_match import clearly_differs, value_matches
 
 
 class Outcome(StrEnum):
     PASSED = "passed"
     #: The requirement is simply not met yet. Keep waiting.
     PENDING = "pending"
+    #: Observed state conflicts with what this step asked for; stay on the step.
+    MISMATCH = "mismatch"
+    #: Signals disagree or are incomplete; do not advance or fail the task.
+    UNCERTAIN = "uncertain"
     #: The requirement cannot be evaluated (e.g. Accessibility was revoked).
     FAILED = "failed"
 
@@ -53,6 +61,37 @@ class VerificationOutcome:
 #: from the element rect (focus rings, insets), so this is a containment test rather
 #: than an equality test.
 _SAME_CONTROL_OVERLAP = 0.5
+
+
+def _observed_value(
+    step: PlannedStep,
+    observation: Observation,
+    *,
+    taught_target: TargetBounds | None,
+) -> str:
+    focus = observation.focus
+    if focus and focus.availability == AxAvailability.OK and focus.value.strip():
+        if taught_target is None:
+            return focus.value.strip()
+        rect = TargetBounds(
+            x=int(round(focus.x)),
+            y=int(round(focus.y)),
+            width=int(round(focus.width)),
+            height=int(round(focus.height)),
+        )
+        if _same_control(rect, taught_target):
+            return focus.value.strip()
+    if taught_target is not None:
+        for element in observation.ax.elements:
+            if element.bounds == taught_target and element.value.strip():
+                return element.value.strip()
+    if step.target is not None:
+        grounded = select_target(observation, step.target)
+        if grounded.found:
+            for element in observation.ax.elements:
+                if element.bounds == grounded.target and element.value.strip():
+                    return element.value.strip()
+    return ""
 
 
 def _same_control(focus_rect: TargetBounds, target: TargetBounds) -> bool:
@@ -152,10 +191,68 @@ def verify_step(
         if focus is None or focus.availability != AxAvailability.OK:
             return result(Outcome.PENDING, ["no_focus_reading"])
         value = focus.value.lower()
+        if spec.expected_value:
+            mode = spec.value_match
+            if value_matches(spec.expected_value, focus.value, mode):
+                return result(
+                    Outcome.PASSED,
+                    ["focus_value_match"],
+                    f"matched expected {spec.expected_value!r}",
+                )
+            if clearly_differs(spec.expected_value, focus.value):
+                return result(
+                    Outcome.MISMATCH,
+                    ["focus_value_mismatch"],
+                    f"expected {spec.expected_value!r}, observed {focus.value!r}",
+                )
+            return result(Outcome.PENDING, ["focus_value_empty" if not value else "focus_value_mismatch"])
         hit = next((n for n in spec.expected if n and n in value), None)
         if hit:
             return result(Outcome.PASSED, ["focus_value_match"], f"matched {hit!r}")
         return result(Outcome.PENDING, ["focus_value_present" if value else "focus_value_empty"])
+
+    if spec.kind == VerificationKind.REQUESTED_VALUE:
+        expected = spec.expected_value
+        if not expected:
+            return result(Outcome.FAILED, ["no_expected_value"], "REQUESTED_VALUE needs expected_value")
+        observed = _observed_value(step, observation, taught_target=taught_target)
+        if not observed:
+            return result(Outcome.PENDING, ["focus_value_empty"])
+        if value_matches(expected, observed, spec.value_match):
+            return result(Outcome.PASSED, ["requested_value_match"], observed)
+        if clearly_differs(expected, observed):
+            return result(
+                Outcome.MISMATCH,
+                ["requested_value_mismatch"],
+                f"expected {expected!r}, observed {observed!r}",
+            )
+        return result(Outcome.PENDING, ["requested_value_mismatch"])
+
+    if spec.kind == VerificationKind.SEARCH_QUERY_SUBMITTED:
+        if not on_search_results_page(observation):
+            return result(Outcome.PENDING, ["not_on_search_results"])
+        observed = observed_search_query(observation)
+        expected = spec.expected_value
+        mode = spec.value_match
+        if mode == ValueMatchMode.UNCONSTRAINED or not expected:
+            if observed.strip():
+                return result(Outcome.PASSED, ["search_query_unconstrained"], observed)
+            return result(Outcome.UNCERTAIN, ["search_results_without_query"])
+        if not observed.strip():
+            return result(Outcome.UNCERTAIN, ["search_results_without_query"])
+        if value_matches(expected, observed, mode):
+            return result(
+                Outcome.PASSED,
+                ["search_query_match"],
+                f"query={observed!r}",
+            )
+        if clearly_differs(expected, observed):
+            return result(
+                Outcome.MISMATCH,
+                ["search_query_mismatch"],
+                f"expected {expected!r}, observed {observed!r}",
+            )
+        return result(Outcome.PENDING, ["search_query_mismatch"])
 
     if spec.kind == VerificationKind.FOCUS_VALUE_PRESENT:
         if focus is None or focus.availability != AxAvailability.OK:
@@ -164,8 +261,25 @@ def verify_step(
             return result(Outcome.PASSED, ["focus_value_present"])
         return result(Outcome.PENDING, ["focus_value_empty"])
 
+    if spec.kind == VerificationKind.URL_HOST_MATCH:
+        url = browser.current_url(observation).lower()
+        if not url:
+            return result(Outcome.PENDING, ["no_url_reading"])
+        hit = next((n for n in spec.expected if n and n in url), None)
+        if hit:
+            return result(Outcome.PASSED, ["url_host_match"], hit)
+        return result(Outcome.PENDING, ["url_host_mismatch"], url[:80])
+
+    if spec.kind == VerificationKind.PAGE_SIGNAL:
+        needles = tuple(n.lower() for n in spec.expected if n)
+        if not needles:
+            return result(Outcome.FAILED, ["no_page_signals"], "PAGE_SIGNAL needs expected")
+        if page_signals(observation, needles):
+            return result(Outcome.PASSED, ["page_signal_match"])
+        return result(Outcome.PENDING, ["page_signal_absent"])
+
     if spec.kind == VerificationKind.WINDOW_TITLE_CONTAINS:
-        title = (focus.window_title if focus else ax.window_title).lower()
+        title = browser.window_title(observation).lower()
         if not title:
             return result(Outcome.PENDING, ["no_window_title"])
         hit = next((n for n in spec.expected if n and n in title), None)

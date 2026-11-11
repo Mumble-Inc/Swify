@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
-from tests.conftest import DISPLAY, SAFARI_ADDRESS_BAR, focus_on, safari_snapshot
+from tests.conftest import DISPLAY, SAFARI_ADDRESS_BAR, element, focus_on, safari_snapshot
 
 GOAL = "use google to find information"
+IRCTC_GOAL = "Book a train from Chennai to Bangalore on IRCTC"
+REJECT_SAFARI = "which isn't where I'd do that"
 
 
 def observation_payload(**overrides) -> dict:
@@ -46,7 +48,7 @@ class TestStartLesson:
         assert response.status_code == 201
         body = response.json()
         assert body["phase"] == "waiting_for_user"
-        assert body["current_step_id"] == "focus-address-bar"
+        assert body["current_step_id"] == "reach-search-engine-focus-address"
         assert len(body["steps"]) == 4
 
     def test_unknown_session_is_404(self, client):
@@ -59,6 +61,36 @@ class TestStartLesson:
             },
         )
         assert response.status_code == 404
+
+    def test_irctc_on_safari_never_returns_safari_rejection(self, client):
+        session = client.post("/api/v1/sessions").json()["id"]
+        extra = [
+            element("AXTextField", "From", 200, 300, 180, 28, depth=8, in_web_area=True),
+            element("AXTextField", "To", 400, 300, 180, 28, depth=8, in_web_area=True),
+        ]
+        obs = safari_snapshot(
+            url="https://www.irctc.co.in/",
+            window_title="IRCTC",
+            extra=extra,
+        )
+        response = client.post(
+            "/api/v1/lessons",
+            json={
+                "session_id": session,
+                "goal": IRCTC_GOAL,
+                "observation": observation_payload(ax=obs.model_dump(mode="json")),
+            },
+        )
+        assert response.status_code == 201
+        body = response.json()
+        assert body["phase"] != "failed"
+        failure = body.get("failure") or ""
+        assert REJECT_SAFARI not in failure
+        assert body["current_step_id"] in {
+            "focus-origin",
+            "enter-origin",
+            "reach-booking-site-focus-address",
+        }
 
     def test_blank_goal_is_rejected(self, client):
         session = client.post("/api/v1/sessions").json()["id"]
@@ -179,7 +211,7 @@ class TestWebSocket:
                     "task_id": task,
                     "payload": observation_payload(
                         observation_id="obs-2",
-                        for_step_id="focus-address-bar",
+                        for_step_id="reach-search-engine-focus-address",
                         focus=focus_on(SAFARI_ADDRESS_BAR).model_dump(mode="json"),
                     ),
                 }

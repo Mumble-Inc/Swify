@@ -8,6 +8,12 @@ import { ApiError } from "../api/client";
  */
 
 export function startupProblem(error: unknown): string {
+  if (error instanceof ApiError && error.detail === "stale_backend") {
+    return (
+      "Swify is running an outdated tutoring service (often a leftover dev server on port 18765). " +
+      "Quit Swify, run “pkill -f uvicorn” in Terminal if needed, then reopen Swify from the latest app bundle."
+    );
+  }
   if (error instanceof ApiError && error.status === 0) {
     return (
       "I couldn't start the Swify service on this Mac. " +

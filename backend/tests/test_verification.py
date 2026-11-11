@@ -190,22 +190,29 @@ class TestWindowTitle:
         )
         assert outcome.outcome == Outcome.PENDING
 
-    def test_search_results_title_distinguishes_from_homepage(self):
+    def test_search_results_require_matching_query_not_generic_title(self):
         step = PlannedStep(
             id="run-search",
             index=3,
             title="Run the search",
-            instruction="Type what you want to find",
+            instruction="Type swift tutorial",
             target=PAGE_SEARCH_INPUT,
             verify=VerificationSpec(
-                kind=VerificationKind.WINDOW_TITLE_CONTAINS,
-                expected=["google search"],
+                kind=VerificationKind.SEARCH_QUERY_SUBMITTED,
+                expected_value="swift tutorial",
             ),
         )
         homepage = verify_step(
             step, observation(focus=focus_nowhere(window_title="Google")), taught_target=None
         )
-        results = verify_step(
+        wrong = verify_step(
+            step,
+            observation(
+                focus=focus_nowhere(window_title="cute puppy pictures - Google Search")
+            ),
+            taught_target=None,
+        )
+        right = verify_step(
             step,
             observation(
                 focus=focus_nowhere(window_title="swift tutorial - Google Search")
@@ -213,7 +220,39 @@ class TestWindowTitle:
             taught_target=None,
         )
         assert homepage.outcome == Outcome.PENDING
-        assert results.outcome == Outcome.PASSED
+        assert wrong.outcome == Outcome.MISMATCH
+        assert right.outcome == Outcome.PASSED
+
+
+class TestRequestedValue:
+    def test_chennai_not_delhi(self):
+        step = PlannedStep(
+            id="from-station",
+            index=0,
+            title="From",
+            instruction="Enter Chennai",
+            target=BROWSER_ADDRESS_FIELD,
+            verify=VerificationSpec(
+                kind=VerificationKind.REQUESTED_VALUE,
+                expected_value="Chennai",
+            ),
+        )
+        assert (
+            verify_step(
+                step,
+                observation(focus=focus_on(SAFARI_ADDRESS_BAR, value="Delhi")),
+                taught_target=ADDRESS_BOUNDS,
+            ).outcome
+            == Outcome.MISMATCH
+        )
+        assert (
+            verify_step(
+                step,
+                observation(focus=focus_on(SAFARI_ADDRESS_BAR, value="Chennai")),
+                taught_target=ADDRESS_BOUNDS,
+            ).outcome
+            == Outcome.PASSED
+        )
 
 
 class TestFocusValue:

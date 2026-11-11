@@ -173,16 +173,43 @@ export async function backendUrl(): Promise<string | null> {
   }
 }
 
-/** Full element tree of the frontmost window. ~100 ms; once per guidance step. */
-export async function axSnapshot(): Promise<AxSnapshot> {
+/** Full element tree of the lesson's target app. ~100 ms; once per guidance step. */
+export async function axSnapshot(sessionId?: string | null): Promise<AxSnapshot> {
   if (!isTauri()) return UNSUPPORTED_SNAPSHOT;
-  return invoke<AxSnapshot>("ax_snapshot");
+  return invoke<AxSnapshot>("ax_snapshot", { sessionId: sessionId ?? null });
 }
 
 /** Focused element only. Sub-millisecond; safe to sample while waiting. */
-export async function axFocus(): Promise<AxFocus> {
+export async function axFocus(sessionId?: string | null): Promise<AxFocus> {
   if (!isTauri()) return UNSUPPORTED_FOCUS;
-  return invoke<AxFocus>("ax_focus");
+  return invoke<AxFocus>("ax_focus", { sessionId: sessionId ?? null });
+}
+
+/** Bind the app captured before the command bar opened to this session. */
+export async function bindLessonTarget(sessionId: string): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("bind_lesson_target", { sessionId });
+}
+
+/** Capture the user's app after the command bar closes, then bind it to the session. */
+export async function prepareLessonTarget(sessionId: string): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("prepare_lesson_target", { sessionId });
+}
+
+/** Keep the bound app tied to this lesson so a later lesson cannot inherit it. */
+export async function attachLessonTask(sessionId: string, taskId: string): Promise<boolean> {
+  if (!isTauri()) return false;
+  return invoke<boolean>("attach_lesson_task", { sessionId, taskId });
+}
+
+/** Drop the binding when the lesson ends. */
+export async function releaseLessonTarget(
+  sessionId: string,
+  taskId: string | null,
+): Promise<void> {
+  if (!isTauri()) return;
+  await invoke("release_lesson_target", { sessionId, taskId });
 }
 
 export async function captureDisplay(wantPreview = false): Promise<CaptureResult> {

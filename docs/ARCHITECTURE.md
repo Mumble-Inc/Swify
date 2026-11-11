@@ -24,7 +24,7 @@ A step advances exactly once, under a per-task lock, keyed by `task_id + step_id
 
 The desktop client reports what it sees. It never claims a step is done.
 
-- **Accessibility snapshot** — full interactive tree of the frontmost window. Primary source.
+- **Accessibility snapshot** — full interactive tree of the target application's windows. The shell records that application before the command bar takes focus and keeps reading it after Swify itself is frontmost. Primary source.
 - **Focus poll** — cheap, every 300 ms while waiting, sent only on change.
 - **Captured frame** — a real PNG on disk, attached only when Accessibility cannot describe the window, or when the backend asks for one.
 
@@ -38,13 +38,15 @@ Accessibility is tried first. A vision model is used only when that produced no 
 
 ## Verification
 
-Each step has its own requirement (`target_focused`, `focus_value_present`, `window_title_contains`, …). Clicking the address bar is proved by that field taking focus — not by Google having loaded.
+Each step carries semantic intent in `VerificationSpec` (`expected_value`, `value_match`, …), not only in the instruction string. Kinds include `target_focused`, `requested_value`, `search_query_submitted`, and navigation helpers such as `window_title_contains`.
+
+Outcomes: `passed`, `pending`, `mismatch` (recoverable wrong action — re-guide, do not complete), `uncertain` (need more evidence), `failed` (hard error). A search step passes only when results correspond to the requested query, not when the title merely contains “Google Search”.
 
 Pending ≠ failed. “Not done yet” keeps waiting.
 
 ## Planning
 
-Browser search and “open this site” are deterministic from the goal plus the live window. Everything else may ask a text model, which may only name labels Accessibility actually reported. There is no demo-script fallback.
+`understand_goal` → structured `ParsedGoal` (intent, entities, success condition) → `compose_plan` from reusable capabilities and **current screen state** (skip steps already satisfied). Plans are validated before execution. Model planning is a fallback when intent is `general`. No scenario classes or fixed coordinate scripts.
 
 ## Coordinates
 

@@ -77,14 +77,30 @@ export type Health = {
   status: string;
   service: string;
   version: string;
+  build_id?: string;
   model_provider: boolean;
 };
 
 export async function waitForHealth(tries = 40): Promise<Health> {
+  let expectedBuildId: string | null = null;
+  if (isDesktop()) {
+    try {
+      const id = await invoke<string | null>("expected_backend_build_id");
+      expectedBuildId = id?.trim() || null;
+    } catch {
+      expectedBuildId = null;
+    }
+  }
+
   let last: unknown;
   for (let i = 0; i < tries; i += 1) {
     try {
-      return await request<Health>("/health");
+      const health = await request<Health>("/health");
+      const running = health.build_id?.trim() || "";
+      if (expectedBuildId && running && running !== expectedBuildId) {
+        throw new ApiError(0, "stale_backend");
+      }
+      return health;
     } catch (error) {
       last = error;
       await new Promise((resolve) => setTimeout(resolve, 200));
@@ -104,13 +120,18 @@ export async function createSession(): Promise<string> {
   return body.id;
 }
 
+const LESSON_START_MS = 45_000;
+
 export function startLesson(
   sessionId: string,
   goal: string,
   observation: ObservationPayload,
 ): Promise<TaskState> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), LESSON_START_MS);
   return request<TaskState>("/api/v1/lessons", {
     method: "POST",
     body: JSON.stringify({ session_id: sessionId, goal, observation }),
-  });
+    signal: controller.signal,
+  }).finally(() => clearTimeout(timer));
 }

@@ -35,7 +35,8 @@ from datetime import datetime
 from app.domain.observation import AxAvailability, Observation
 from app.domain.plan import Plan, PlannedStep
 from app.grounding.engine import GroundingResult, select_target
-from app.planning.planner import PlanningError, build_plan
+from app.planning.errors import PlanningError
+from app.planning.planner import build_plan
 from app.schemas.common import (
     GuidanceAction,
     StepStatus,
@@ -45,6 +46,7 @@ from app.schemas.common import (
 )
 from app.services.messages import (
     grounding_failure_message,
+    step_mismatch_message,
     verification_failure_message,
 )
 from app.verification.engine import Outcome, verify_step
@@ -77,6 +79,8 @@ class StepRecord:
     #: target is missing, and without this the client would receive the same message
     #: several times a second.
     last_guide_digest: str = ""
+    #: Overrides instruction on the next guide emit after a recoverable mismatch.
+    recovery_hint: str = ""
 
 
 @dataclass
@@ -96,6 +100,8 @@ class TaskRecord:
     updated_at: datetime = field(default_factory=utc_now)
     #: User-facing explanation when `phase == FAILED`.
     failure: str = ""
+    #: Last `guide` event payload so REST clients can render without racing WebSocket.
+    last_guide: dict | None = None
 
     @property
     def current(self) -> StepRecord | None:
@@ -161,13 +167,16 @@ class LifecycleService:
             except PlanningError as exc:
                 return await self._fail(task, str(exc))
 
-            if not plan.steps:
+            task.plan = plan
+            if plan.goal_already_satisfied or not plan.steps:
+                if plan.goal_already_satisfied:
+                    await self._complete(task)
+                    return task
                 return await self._fail(
                     task,
                     "I couldn't break that into steps. Try describing it more specifically.",
                 )
 
-            task.plan = plan
             task.steps = [StepRecord(spec=spec) for spec in plan.steps]
             await self._activate(task, 0, from_observation=observation)
         return task
@@ -246,6 +255,13 @@ class LifecycleService:
             await self._complete(task)
             return
 
+        index = await self._skip_satisfied_steps(
+            task, index, from_observation=from_observation
+        )
+        if index >= len(task.steps):
+            await self._complete(task)
+            return
+
         for i, record in enumerate(task.steps):
             if i < index and record.status != StepStatus.COMPLETED:
                 record.status = StepStatus.SKIPPED
@@ -278,6 +294,40 @@ class LifecycleService:
                 "step_id": step.spec.id,
             },
         )
+
+    async def _skip_satisfied_steps(
+        self,
+        task: TaskRecord,
+        index: int,
+        *,
+        from_observation: Observation | None,
+    ) -> int:
+        """Advance past steps already satisfied on the current screen."""
+        observation = from_observation or task.observation
+        if observation is None:
+            return index
+        while index < len(task.steps):
+            step = task.steps[index]
+            if step.advanced:
+                index += 1
+                continue
+            outcome = verify_step(
+                step.spec,
+                observation,
+                taught_target=step.taught_target,
+            )
+            if outcome.outcome != Outcome.PASSED:
+                break
+            step.advanced = True
+            step.status = StepStatus.COMPLETED
+            step.completed_at = utc_now()
+            await self._emit(
+                task,
+                "step_completed",
+                {"step_id": step.spec.id, "evidence": outcome.evidence},
+            )
+            index += 1
+        return index
 
     async def _ground_and_guide(
         self,
@@ -320,6 +370,7 @@ class LifecycleService:
         if digest == step.last_guide_digest:
             return
         step.last_guide_digest = digest
+        task.last_guide = payload
         await self._emit(task, "guide", payload)
 
     async def _verify_and_maybe_advance(
@@ -354,10 +405,22 @@ class LifecycleService:
             await self._fail(task, verification_failure_message(outcome.evidence))
             return
 
-        if outcome.outcome != Outcome.PASSED:
-            # Normal: the user has not acted yet.
+        if outcome.outcome == Outcome.MISMATCH:
+            step.recovery_hint = step_mismatch_message(step.spec.verify, outcome)
+            step.last_guide_digest = ""
+            task.phase = TaskPhase.WAITING_FOR_USER
+            await self._ground_and_guide(task, step, observation)
+            return
+
+        if outcome.outcome in {Outcome.PENDING, Outcome.UNCERTAIN}:
             task.phase = TaskPhase.WAITING_FOR_USER
             return
+
+        if outcome.outcome != Outcome.PASSED:
+            task.phase = TaskPhase.WAITING_FOR_USER
+            return
+
+        step.recovery_hint = ""
 
         # Exactly-once: the flag is set before any await that could interleave, and the
         # per-task lock means no other observation can be between this check and the set.
@@ -420,7 +483,9 @@ class LifecycleService:
             "step_number": step.spec.index + 1,
             "step_total": len(task.steps),
             "instruction": (
-                step.spec.instruction
+                step.recovery_hint
+                if step.recovery_hint
+                else step.spec.instruction
                 if found
                 else grounding_failure_message(
                     result.reason if result else "",
@@ -459,6 +524,7 @@ class LifecycleService:
                 }
                 for record in task.steps
             ],
+            "current_guide": task.last_guide,
         }
 
     def diagnostics(self, task_id: str) -> dict:

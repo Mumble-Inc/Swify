@@ -9,12 +9,18 @@ import { TargetHighlight, type HighlightState } from "../components/TargetHighli
 import { isDrawableRect, targetToCssRect, type CssRect } from "../lib/coordinates";
 import { placeCard, type Placement } from "../lib/placement";
 import { startupProblem } from "../lib/messages";
+import { TimeoutError, withTimeout } from "../lib/timeout";
 import {
+  attachLessonTask,
+  permissionReport,
+  prepareLessonTarget,
   hideCommandBar,
   hideOverlay,
+  releaseLessonTarget,
   showCommandBar,
 } from "../platform/tauri";
 import { CaptureError, takeSnapshot, watchFocus, type FocusWatcher } from "../platform/observer";
+import { observationStepIdForRequest } from "./observationStepId";
 import {
   onCancel,
   onGoalSubmitted,
@@ -37,6 +43,8 @@ type Session = {
 };
 
 const COMPLETION_LINGER_MS = 2600;
+const SNAPSHOT_TIMEOUT_MS = 20_000;
+const LESSON_FLOW_TIMEOUT_MS = 55_000;
 
 type Props = {
   activation?: Promise<string | null>;
@@ -51,6 +59,7 @@ export function OverlayWindow({ activation }: Props = {}) {
     height: window.innerHeight,
   });
   const [problem, setProblem] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
 
   const sessionRef = useRef<Session | null>(null);
   const taskIdRef = useRef<string | null>(null);
@@ -73,8 +82,10 @@ export function OverlayWindow({ activation }: Props = {}) {
     const taskId = taskIdRef.current;
     if (!session || !taskId) return;
     try {
-      const payload = await takeSnapshot(stepIdRef.current, {
+      const observationStepId = observationStepIdForRequest(request, stepIdRef.current);
+      const payload = await takeSnapshot(observationStepId, {
         needFrame: Boolean(request?.need_frame),
+        sessionId: session.id,
       });
       session.socket.sendObservation(taskId, payload);
     } catch (error) {
@@ -99,10 +110,35 @@ export function OverlayWindow({ activation }: Props = {}) {
           session.socket.sendObservation(taskId, payload);
         }
       },
+      () => sessionRef.current?.id ?? null,
     );
   }, []);
 
+  const applyGuide = useCallback(
+    (payload: Guide) => {
+      stepIdRef.current = payload.step_id;
+      setGuide(payload);
+      setHighlightState("acquiring");
+      setProgress(null);
+      setProblem(null);
+      window.setTimeout(() => setHighlightState("waiting"), 260);
+      startWatching();
+      status({
+        state: payload.target_found ? "guiding" : "error",
+        message: payload.instruction,
+        stepNumber: payload.step_number,
+        stepTotal: payload.step_total,
+        canStop: true,
+      });
+    },
+    [startWatching, status],
+  );
+
   const endLesson = useCallback(() => {
+    const session = sessionRef.current;
+    if (session) {
+      void releaseLessonTarget(session.id, taskIdRef.current);
+    }
     stopWatching();
     taskIdRef.current = null;
     stepIdRef.current = null;
@@ -114,23 +150,9 @@ export function OverlayWindow({ activation }: Props = {}) {
   const handleEvent = useCallback(
     (event: ServerEvent) => {
       switch (event.type) {
-        case "guide": {
-          const payload = event.payload;
-          stepIdRef.current = payload.step_id;
-          setGuide(payload);
-          setHighlightState("acquiring");
-          setProblem(null);
-          window.setTimeout(() => setHighlightState("waiting"), 260);
-          startWatching();
-          status({
-            state: payload.target_found ? "guiding" : "error",
-            message: payload.instruction,
-            stepNumber: payload.step_number,
-            stepTotal: payload.step_total,
-            canStop: true,
-          });
+        case "guide":
+          applyGuide(event.payload);
           break;
-        }
 
         case "observation_request":
           void sendSnapshot(event.payload);
@@ -153,6 +175,10 @@ export function OverlayWindow({ activation }: Props = {}) {
 
         case "task_failed": {
           const message = (event.payload as TaskState & { message: string }).message;
+          const session = sessionRef.current;
+          if (session) {
+            void releaseLessonTarget(session.id, taskIdRef.current);
+          }
           stopWatching();
           taskIdRef.current = null;
           stepIdRef.current = null;
@@ -177,7 +203,7 @@ export function OverlayWindow({ activation }: Props = {}) {
           break;
       }
     },
-    [endLesson, sendSnapshot, startWatching, status, stopWatching],
+    [applyGuide, endLesson, sendSnapshot, status, stopWatching],
   );
 
   useEffect(() => {
@@ -224,6 +250,10 @@ export function OverlayWindow({ activation }: Props = {}) {
 
     return () => {
       cancelled = true;
+      const session = sessionRef.current;
+      if (session) {
+        void releaseLessonTarget(session.id, taskIdRef.current);
+      }
       sessionRef.current?.socket.close();
       sessionRef.current = null;
       stopWatching();
@@ -260,27 +290,79 @@ export function OverlayWindow({ activation }: Props = {}) {
       }
 
       void hideCommandBar();
+      setGuide(null);
       setProblem(null);
-      status({ state: "working", message: "Looking at the screen…", canStop: true });
+      setProgress("Getting ready…");
+      status({ state: "working", message: "Getting ready…", canStop: true });
 
       try {
-        stepIdRef.current = null;
-        const observation = await takeSnapshot(null);
-        const task = await startLesson(session.id, goal, observation);
-        taskIdRef.current = task.task_id;
+        await withTimeout(
+          (async () => {
+            const perms = await permissionReport();
+            if (perms.accessibility === "denied") {
+              throw new Error(
+                "I need Accessibility access. Turn on Swify in System Settings → Privacy & Security → Accessibility, then try again.",
+              );
+            }
+
+            stepIdRef.current = null;
+            setProgress("Finding the app you're working in…");
+            status({ state: "working", message: "Finding your app…", canStop: true });
+            const bound = await prepareLessonTarget(session.id);
+            if (!bound) {
+              throw new Error(
+                "I couldn't tell which app to watch. Click Safari (or your browser), then try again.",
+              );
+            }
+
+            setProgress("Reading the screen…");
+            status({ state: "working", message: "Reading the screen…", canStop: true });
+            const observation = await withTimeout(
+              takeSnapshot(null, { sessionId: session.id }),
+              SNAPSHOT_TIMEOUT_MS,
+              "Reading the screen took too long. Keep Safari visible and try again.",
+            );
+
+            setProgress("Planning your lesson…");
+            status({ state: "working", message: "Planning…", canStop: true });
+            const task = await startLesson(session.id, goal, observation);
+            if (task.phase === "failed") {
+              throw new Error(task.failure || "Something went wrong starting that lesson.");
+            }
+            taskIdRef.current = task.task_id;
+            await attachLessonTask(session.id, task.task_id);
+            if (task.current_guide) {
+              applyGuide(task.current_guide);
+            } else {
+              setProgress("Almost there…");
+            }
+          })(),
+          LESSON_FLOW_TIMEOUT_MS,
+          "That took too long. Quit and reopen Swify, make sure Accessibility is on, then try again.",
+        );
       } catch (error) {
+        void releaseLessonTarget(session.id, taskIdRef.current);
+        taskIdRef.current = null;
+        stepIdRef.current = null;
+        setProgress(null);
         const message =
           error instanceof CaptureError
             ? error.message
-            : error instanceof ApiError && error.status === 0
-              ? "I can't reach the Swify service. Quit and reopen Swify to try again."
-              : "Something went wrong starting that lesson. Try asking me again.";
+            : error instanceof TimeoutError
+              ? error.message
+              : error instanceof Error && error.message
+                ? error.message
+                : error instanceof ApiError && error.status === 0
+                  ? "I can't reach the Swify service. Quit and reopen Swify to try again."
+                  : error instanceof DOMException && error.name === "AbortError"
+                    ? "Planning took too long. Try a simpler goal or reopen Swify."
+                    : "Something went wrong starting that lesson. Try asking me again.";
         setProblem(message);
         status({ state: "error", message });
         void showCommandBar();
       }
     });
-  }, [status]);
+  }, [applyGuide, status]);
 
   useEffect(() => {
     const onResize = () =>
@@ -316,7 +398,7 @@ export function OverlayWindow({ activation }: Props = {}) {
     return () => observer.disconnect();
   }, [guide, drawable?.x, drawable?.y, drawable?.width, drawable?.height, viewport]);
 
-  const message = problem ?? (guide ? guide.instruction : null);
+  const message = problem ?? progress ?? (guide ? guide.instruction : null);
   const showCard = Boolean(message);
 
   return (

@@ -54,6 +54,8 @@ class HealthResponse(BaseModel):
     status: str = "ok"
     service: str = "swify-backend"
     version: str = "0.2.0"
+    #: Bundled backend identity; mismatches mean a stale dev server on the tutoring port.
+    build_id: str = ""
     #: True when a model provider is configured. The client shows reduced capability
     #: rather than failing when this is False.
     model_provider: bool = False

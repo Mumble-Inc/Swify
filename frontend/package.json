@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "test": "node --experimental-strip-types --test src/lib/coordinates.test.ts src/lib/placement.test.ts",
+    "test": "node --experimental-strip-types --test src/lib/coordinates.test.ts src/lib/placement.test.ts src/windows/observationStepId.test.ts",
     "preview": "vite preview",
     "tauri": "tauri",
     "bundle-backend": "sh scripts/bundle-backend.sh"

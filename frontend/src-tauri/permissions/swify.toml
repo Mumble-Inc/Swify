@@ -6,6 +6,10 @@ commands.allow = [
   "ax_request_permission",
   "ax_snapshot",
   "ax_focus",
+  "bind_lesson_target",
+  "prepare_lesson_target",
+  "attach_lesson_task",
+  "release_lesson_target",
   "capture_display",
   "permission_report",
   "request_screen_recording",
@@ -15,4 +19,5 @@ commands.allow = [
   "sync_overlay",
   "hide_overlay",
   "backend_url",
+  "expected_backend_build_id",
 ]

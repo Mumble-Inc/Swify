@@ -34,6 +34,41 @@ BROWSER_ADDRESS_FIELD = TargetQuery(
 )
 
 #: The primary search input on a web page, e.g. Google's search box.
+JOURNEY_ORIGIN_FIELD = TargetQuery(
+    semantic="journey_origin_field",
+    roles=["AXTextField", "AXComboBox", "AXSearchField"],
+    text_any=["from", "origin", "source", "depart", "start"],
+    text_none=["to", "destination", "dest"],
+    region=Region.CONTENT,
+    vlm_hint="the departure / From station field on a journey booking form",
+)
+
+JOURNEY_DESTINATION_FIELD = TargetQuery(
+    semantic="journey_destination_field",
+    roles=["AXTextField", "AXComboBox", "AXSearchField"],
+    text_any=["to", "destination", "dest", "arriv"],
+    text_none=["from", "origin", "source"],
+    region=Region.CONTENT,
+    vlm_hint="the destination / To station field on a journey booking form",
+)
+
+JOURNEY_DATE_FIELD = TargetQuery(
+    semantic="journey_date_field",
+    roles=["AXTextField", "AXComboBox", "AXButton", "AXPopUpButton"],
+    text_any=["date", "journey", "travel", "dd/mm", "dd-mm"],
+    region=Region.CONTENT,
+    vlm_hint="the journey date field or date picker on a booking form",
+)
+
+FIND_TRAINS_CONTROL = TargetQuery(
+    semantic="find_trains_control",
+    roles=["AXButton", "AXLink"],
+    text_any=["search", "find train", "find trains", "show trains", "submit"],
+    text_none=["from", "to"],
+    region=Region.CONTENT,
+    vlm_hint="the button that searches or lists trains after stations are entered",
+)
+
 PAGE_SEARCH_INPUT = TargetQuery(
     semantic="page_search_input",
     roles=["AXTextField", "AXComboBox", "AXSearchField", "AXTextArea"],

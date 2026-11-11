@@ -19,6 +19,8 @@ rm -rf "$DEST/backend" "$DEST/pydeps"
 mkdir -p "$DEST/backend" "$DEST/pydeps"
 
 cp -R "$BACKEND/app" "$DEST/backend/app"
+BUILD_ID="$(git -C "$ROOT" rev-parse --short HEAD 2>/dev/null || date +%Y%m%d%H%M%S)"
+printf '%s\n' "$BUILD_ID" > "$DEST/backend/BUILD_ID"
 
 "$PYTHON" -m pip install \
   --quiet --upgrade \

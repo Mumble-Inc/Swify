@@ -1,90 +1,73 @@
-"""Turn a natural-language goal plus a live observation into a plan.
-
-Two routes, chosen by what the goal actually asks for:
-
-* **Deterministic** — browser navigation and web search. These are the highest-value
-  flows and are fully specified by the observation, so no model call is involved. Fast
-  and repeatable.
-* **Model-assisted** — everything else. The model receives the goal and the *labels
-  Accessibility actually reported*, and returns an ordered list of steps naming those
-  labels. It never supplies coordinates and cannot name a control that is not on
-  screen; grounding resolves each label to exact bounds.
-
-When neither route can produce a plan, planning fails with a message the user can act
-on. It does not fall back to a demo script.
-"""
+"""Goal-driven planning: understand → compose → validate, with model fallback."""
 
 from __future__ import annotations
 
 import logging
-import re
 
+from app.domain.goal import GoalIntent, ParsedGoal
 from app.domain.observation import AxAvailability, Observation
 from app.domain.plan import (
     Plan,
     PlannedStep,
     Region,
+    ValueMatchMode,
     VerificationKind,
     VerificationSpec,
 )
 from app.llm import client as llm
 from app.llm.json_output import parse_json_object
+from app.planning.compose import compose_plan
 from app.planning import browser
+from app.planning.context import (
+    browser_supports_task,
+    is_browser_context_task,
+    refine_goal_for_observation,
+)
+from app.planning.errors import PlanningError  # noqa: F401 — re-exported for callers
 from app.planning.queries import named_control
+from app.planning.understand import understand_goal
+from app.planning.validate import validate_plan
 from app.schemas.common import GuidanceAction
 
 logger = logging.getLogger(__name__)
 
-
-class PlanningError(Exception):
-    """Raised when no plan can be produced. The message is user-facing."""
-
-
-_SEARCH_VERBS = ("search", "google", "look up", "lookup", "find information", "find out")
-_SITE_PATTERN = re.compile(
-    r"(?:go\s+to|open|visit|navigate\s+to)\s+([a-z0-9][a-z0-9.-]*\.[a-z]{2,}(?:/\S*)?)",
-    re.IGNORECASE,
-)
-
-#: Cap on steps offered to the model. A lesson longer than this is really several
-#: lessons, and long model-authored plans drift from the user's actual goal.
-MAX_MODEL_STEPS = 6
-#: Labels sent to the model. Enough to describe a window, small enough to stay cheap.
+MAX_MODEL_STEPS = 8
 MAX_LABELS = 60
 
 
-def _looks_like_web_search(goal: str) -> bool:
-    lowered = goal.lower()
-    return any(verb in lowered for verb in _SEARCH_VERBS)
-
-
 async def build_plan(goal: str, observation: Observation) -> Plan:
-    """The plan for `goal` given what is on screen right now."""
     text = (goal or "").strip()
     if not text:
         raise PlanningError("Tell me what you'd like to do and I'll walk you through it.")
 
-    if _looks_like_web_search(text):
-        # Accessibility tells us which app is frontmost. When it cannot, the goal
-        # itself is still enough to plan a web search; grounding then succeeds or
-        # fails against whatever is actually on screen.
-        if browser.is_browser(observation) or not observation.ax.usable:
-            return browser.plan_web_search(text, observation)
+    parsed = refine_goal_for_observation(text, observation)
 
-    if browser.is_browser(observation):
-        site = _SITE_PATTERN.search(text)
-        if site:
-            return browser.plan_open_site(text, site.group(1), observation)
+    if is_browser_context_task(parsed):
+        if not browser_supports_task(parsed, observation):
+            raise PlanningError(_browser_task_context_message(parsed, observation))
+        plan = compose_plan(parsed, observation)
+        validate_plan(plan)
+        return plan
 
     plan = await _plan_with_model(text, observation)
     if plan is not None:
+        validate_plan(plan)
         return plan
 
     raise PlanningError(_cannot_plan_message(observation))
 
 
+def _browser_task_context_message(parsed: ParsedGoal, observation: Observation) -> str:
+    if browser.is_browser(observation):
+        host = parsed.destination_host or parsed.site or "the requested site"
+        return (
+            f"I can see the browser, but I can't confirm you're on {host} yet. "
+            "Make sure the booking page is fully loaded, then try again."
+        )
+    return _cannot_plan_message(observation)
+
+
 def _cannot_plan_message(observation: Observation) -> str:
-    """Explains what happened and what the user can change."""
     if observation.ax.availability == AxAvailability.PERMISSION_DENIED:
         return (
             "I need Accessibility access to see the app you want help with. "
@@ -95,15 +78,20 @@ def _cannot_plan_message(observation: Observation) -> str:
             "I can't see the app you want help with. Bring it to the front, "
             "then ask me again."
         )
-    app = observation.ax.app_name
+    if browser.is_browser(observation):
+        return (
+            "I need a clearer goal for this browser page. "
+            "For example: book a train from Chennai to Bangalore on IRCTC."
+        )
+    app = observation.ax.app_name or (observation.focus.app_name if observation.focus else "")
     if not app:
         return (
             "I can't tell which app you want help with. "
             "Click its window, then ask me again."
         )
     return (
-        f"I was looking at {app}, which isn't where I'd do that. "
-        "Click the app you want help with, then ask me again."
+        f"I can't plan that task in {app}. "
+        "Bring the app you want help with to the front and try again."
     )
 
 
@@ -123,7 +111,8 @@ Rules:
 Reply with JSON only:
 {"summary": "<short phrase>", "steps": [
   {"label": "<exact label>", "instruction": "<imperative, max 8 words>",
-   "action": "click" | "type", "proves_done": "focused" | "typed"}
+   "action": "click" | "type", "proves_done": "focused" | "typed",
+   "expected_text": "<when proves_done is typed and a specific value is required>"}
 ]}
 
 "proves_done" must be "focused" for a click step and "typed" for a step where the \
@@ -176,7 +165,6 @@ async def _plan_with_model(goal: str, observation: Observation) -> Plan | None:
         if not isinstance(raw, dict):
             continue
         label = str(raw.get("label", "")).strip()
-        # A label the model invented cannot be grounded, so the step is unusable.
         if label.lower() not in known:
             logger.info("dropping model step for unobserved label %r", label)
             continue
@@ -186,18 +174,27 @@ async def _plan_with_model(goal: str, observation: Observation) -> Plan | None:
 
         typed = str(raw.get("proves_done", "")).strip() == "typed"
         action = GuidanceAction.TYPE if typed else GuidanceAction.CLICK
-        verify = (
-            VerificationSpec(
-                # The text is the user's own, so only its presence can be checked.
+        expected_text = str(raw.get("expected_text", "")).strip()
+        if typed and expected_text:
+            verify = VerificationSpec(
+                kind=VerificationKind.REQUESTED_VALUE,
+                expected_value=expected_text,
+                value_match=ValueMatchMode.SEMANTIC,
+                pending_hint=f"{instruction}.",
+                mismatch_hint=(
+                    f"That doesn't match. Enter “{expected_text}” as instructed."
+                ),
+            )
+        elif typed:
+            verify = VerificationSpec(
                 kind=VerificationKind.FOCUS_VALUE_PRESENT,
                 pending_hint=f"{instruction}.",
             )
-            if typed
-            else VerificationSpec(
+        else:
+            verify = VerificationSpec(
                 kind=VerificationKind.TARGET_FOCUSED,
                 pending_hint=f"{instruction}.",
             )
-        )
         steps.append(
             PlannedStep(
                 id=f"model-step-{len(steps) + 1}",
@@ -213,8 +210,12 @@ async def _plan_with_model(goal: str, observation: Observation) -> Plan | None:
     if not steps:
         return None
 
+    parsed = understand_goal(goal)
     return Plan(
         intent="model_authored",
         summary=str(payload.get("summary", "")).strip() or goal,
+        goal=goal,
+        parsed_goal=parsed,
+        success_condition=parsed.success_condition,
         steps=steps,
     )

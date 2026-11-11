@@ -101,7 +101,12 @@ fn prune_frames(dir: &PathBuf, keep: usize) {
     let mut pngs: Vec<_> = entries
         .filter_map(|e| e.ok())
         .filter(|e| e.path().extension().is_some_and(|x| x == "png"))
-        .filter_map(|e| e.metadata().ok().and_then(|m| m.modified().ok()).map(|t| (t, e.path())))
+        .filter_map(|e| {
+            e.metadata()
+                .ok()
+                .and_then(|m| m.modified().ok())
+                .map(|t| (t, e.path()))
+        })
         .collect();
     if pngs.len() <= keep {
         return;

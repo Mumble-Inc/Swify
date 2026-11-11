@@ -1,7 +1,9 @@
 //! macOS Accessibility (AXUIElement) — the authoritative source of UI element identity.
 //!
-//! Returns roles, labels and *tight* bounds for the frontmost window's interactive
-//! elements. Bounds are logical, top-left-origin, global display coordinates — the
+//! Returns roles, labels and *tight* bounds for the target application's windows.
+//! The target is the app the user was in before the command bar took focus, not
+//! whichever process happens to be frontmost (that is Swify itself once the bar
+//! opens). Bounds are logical, top-left-origin, global display coordinates — the
 //! same space the Swify overlay window uses (see `docs/COORDINATES.md`).
 //!
 //! Reads degrade to an explicit `availability` state rather than guessing: grounding
@@ -17,7 +19,8 @@ pub enum AxAvailability {
     Ok,
     /// The process is not trusted for Accessibility.
     PermissionDenied,
-    /// Trusted, but the frontmost app exposes no usable window (or is Swify itself).
+    /// Trusted, but there is no observable target window. Includes a stored
+    /// target that has quit or changed identity, and Swify being the only app.
     NoFrontmostWindow,
     Unsupported,
 }
@@ -85,21 +88,22 @@ pub struct AxFocus {
 mod imp {
     use super::{AxAvailability, AxElement, AxFocus, AxSnapshot};
     use accessibility_sys::{
-        kAXChildrenAttribute, kAXDescriptionAttribute, kAXEnabledAttribute,
-        kAXFocusedAttribute, kAXFocusedUIElementAttribute,
-        kAXMainWindowAttribute, kAXPlaceholderValueAttribute, kAXPositionAttribute,
-        kAXRoleAttribute, kAXSizeAttribute,
-        kAXSubroleAttribute, kAXTitleAttribute, kAXValueAttribute, kAXValueTypeCGPoint,
-        kAXValueTypeCGSize, kAXWindowsAttribute, AXIsProcessTrusted,
-        AXUIElementCopyAttributeValue, AXUIElementCreateApplication, AXUIElementRef,
-        AXValueGetValue, AXValueRef,
+        kAXChildrenAttribute, kAXDescriptionAttribute, kAXEnabledAttribute, kAXFocusedAttribute,
+        kAXFocusedUIElementAttribute, kAXMainWindowAttribute, kAXPlaceholderValueAttribute,
+        kAXPositionAttribute, kAXRoleAttribute, kAXSizeAttribute, kAXSubroleAttribute,
+        kAXTitleAttribute, kAXValueAttribute, kAXValueTypeCGPoint, kAXValueTypeCGSize,
+        kAXWindowsAttribute, AXIsProcessTrusted, AXUIElementCopyAttributeValue,
+        AXUIElementCreateApplication, AXUIElementRef, AXValueGetValue, AXValueRef,
     };
     use core_foundation::array::CFArrayGetTypeID;
     use core_foundation::base::{CFGetTypeID, CFRelease, CFRetain, CFTypeRef, TCFType};
     use core_foundation::boolean::CFBoolean;
     use core_foundation::dictionary::CFDictionary;
+    use core_foundation::number::CFNumber;
     use core_foundation::string::{CFString, CFStringGetTypeID, CFStringRef};
     use core_foundation_sys::array::{CFArrayGetCount, CFArrayGetValueAtIndex, CFArrayRef};
+    use core_foundation_sys::dictionary::{CFDictionaryGetValueIfPresent, CFDictionaryRef};
+    use core_foundation_sys::number::CFNumberGetTypeID;
     use core_foundation_sys::number::{CFBooleanGetTypeID, CFBooleanGetValue};
     use core_graphics_types::geometry::{CGPoint, CGSize};
     use std::collections::HashSet;
@@ -107,7 +111,9 @@ mod imp {
 
     /// Node budget. Safari's full page tree is ~500 nodes; 6000 covers heavy web apps
     /// while bounding worst-case latency. Exceeding it sets `truncated`.
-    const MAX_NODES: u32 = 6000;
+    const MAX_NODES: u32 = 3500;
+    /// Stop walking so lesson start stays responsive on heavy web pages.
+    const MAX_WALK_MS: f64 = 3500.0;
     /// Windows walked per snapshot. Covers a document window plus its menus, sheets
     /// and palettes without letting a window-heavy app blow the latency budget.
     const MAX_WINDOWS: isize = 6;
@@ -180,8 +186,7 @@ mod imp {
         }
         let key = CFString::new(name);
         let mut out: CFTypeRef = std::ptr::null();
-        let err =
-            unsafe { AXUIElementCopyAttributeValue(el, key.as_concrete_TypeRef(), &mut out) };
+        let err = unsafe { AXUIElementCopyAttributeValue(el, key.as_concrete_TypeRef(), &mut out) };
         if err == 0 && !out.is_null() {
             Some(Owned(out))
         } else {
@@ -309,55 +314,242 @@ mod imp {
             .to_string()
     }
 
-    /// The application the user is working in.
-    ///
-    /// `frontmostApplication` is the documented answer but includes *accessory* apps:
-    /// a notification banner briefly makes `UserNotificationCenter` frontmost, and
-    /// reading its tree instead of Safari's makes the lesson fail for a second.
-    /// Accessory apps are skipped in favour of the app owning the menu bar, which is
-    /// the user's actual app.
-    ///
-    /// The system-wide AX element also advertises `AXFocusedApplication`, but reading
-    /// it returns `kAXErrorCannotComplete` (-25204) on current macOS.
-    ///
-    /// Returns `None` only when even the menu-bar owner is Swify (no user app in front).
-    fn frontmost_app() -> Option<(AxRef, i32, String)> {
-        use objc2_app_kit::{NSApplicationActivationPolicy, NSWorkspace};
+    use objc2_app_kit::{NSApplicationActivationPolicy, NSRunningApplication, NSWorkspace};
 
-        let workspace = NSWorkspace::sharedWorkspace();
-        let self_pid = std::process::id() as i32;
-        let app = workspace
-            .frontmostApplication()
-            .filter(|candidate| {
-                candidate.activationPolicy() == NSApplicationActivationPolicy::Regular
-            })
-            .or_else(|| workspace.menuBarOwningApplication())
-            .and_then(|candidate| {
-                // Overlay and command bar make Swify frontmost. Safari still owns
-                // the menu bar — read that tree instead of reporting an empty screen.
-                if candidate.processIdentifier() == self_pid {
-                    workspace
-                        .menuBarOwningApplication()
-                        .filter(|other| other.processIdentifier() != self_pid)
-                } else {
-                    Some(candidate)
-                }
-            })?;
+    fn self_pid() -> i32 {
+        std::process::id() as i32
+    }
 
-        let pid = app.processIdentifier();
-        if pid <= 0 || pid == self_pid {
+    fn live_from(app: &NSRunningApplication) -> crate::target_app::LiveApp {
+        crate::target_app::LiveApp {
+            bundle_id: app
+                .bundleIdentifier()
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
+            pid: app.processIdentifier(),
+            name: app
+                .localizedName()
+                .map(|value| value.to_string())
+                .unwrap_or_default(),
+            activation: if app.activationPolicy() == NSApplicationActivationPolicy::Regular {
+                crate::target_app::Activation::Regular
+            } else {
+                crate::target_app::Activation::Other
+            },
+            hidden: app.isHidden(),
+            terminated: app.isTerminated(),
+        }
+    }
+
+    fn lookup_pid(pid: i32) -> Option<crate::target_app::LiveApp> {
+        if pid <= 0 {
             return None;
         }
-        let name = app
-            .localizedName()
-            .map(|n| n.to_string())
-            .unwrap_or_default();
+        NSRunningApplication::runningApplicationWithProcessIdentifier(pid)
+            .map(|app| live_from(&app))
+    }
 
+    fn ax_app(pid: i32, name: String) -> Result<(AxRef, i32, String), AxAvailability> {
+        if pid <= 0 || pid == self_pid() {
+            return Err(AxAvailability::NoFrontmostWindow);
+        }
         let el = unsafe { AXUIElementCreateApplication(pid) };
         if el.is_null() {
-            return None;
+            return Err(AxAvailability::NoFrontmostWindow);
         }
-        Some((AxRef::adopt(el), pid, name))
+        Ok((AxRef::adopt(el), pid, name))
+    }
+
+    fn dict_value(dict: CFDictionaryRef, key: &CFString) -> Option<CFTypeRef> {
+        let mut value: CFTypeRef = std::ptr::null();
+        let present = unsafe {
+            CFDictionaryGetValueIfPresent(
+                dict,
+                key.as_concrete_TypeRef() as *const std::ffi::c_void,
+                &mut value,
+            )
+        };
+        if present == 0 || value.is_null() {
+            None
+        } else {
+            Some(value)
+        }
+    }
+
+    fn dict_i64(dict: CFDictionaryRef, key: &CFString) -> Option<i64> {
+        let value = dict_value(dict, key)?;
+        unsafe {
+            if CFGetTypeID(value) != CFNumberGetTypeID() {
+                return None;
+            }
+            CFNumber::wrap_under_get_rule(value as _).to_i64()
+        }
+    }
+
+    fn dict_string(dict: CFDictionaryRef, key: &CFString) -> String {
+        let Some(value) = dict_value(dict, key) else {
+            return String::new();
+        };
+        unsafe {
+            if CFGetTypeID(value) != CFStringGetTypeID() {
+                return String::new();
+            }
+            CFString::wrap_under_get_rule(value as CFStringRef).to_string()
+        }
+    }
+
+    /// On-screen windows, front to back, excluding the desktop.
+    fn screen_windows() -> Vec<crate::target_app::ScreenWindow> {
+        #[link(name = "CoreGraphics", kind = "framework")]
+        extern "C" {
+            fn CGWindowListCopyWindowInfo(option: u32, relative_to_window: u32) -> CFArrayRef;
+        }
+        // kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements
+        let raw = unsafe { CGWindowListCopyWindowInfo(1 | 16, 0) };
+        if raw.is_null() {
+            return Vec::new();
+        }
+        let owner_key = CFString::new("kCGWindowOwnerPID");
+        let layer_key = CFString::new("kCGWindowLayer");
+        let number_key = CFString::new("kCGWindowNumber");
+        let title_key = CFString::new("kCGWindowName");
+        let mut out = Vec::new();
+        unsafe {
+            for index in 0..CFArrayGetCount(raw) {
+                let item = CFArrayGetValueAtIndex(raw, index) as CFDictionaryRef;
+                if item.is_null() {
+                    continue;
+                }
+                let Some(pid) = dict_i64(item, &owner_key) else {
+                    continue;
+                };
+                let Some(number) = dict_i64(item, &number_key) else {
+                    continue;
+                };
+                if number <= 0 {
+                    continue;
+                }
+                out.push(crate::target_app::ScreenWindow {
+                    owner_pid: pid as i32,
+                    layer: dict_i64(item, &layer_key).unwrap_or(0) as i32,
+                    window_id: number as u32,
+                    title: dict_string(item, &title_key),
+                });
+            }
+            CFRelease(raw as CFTypeRef);
+        }
+        out
+    }
+
+    /// The regular app the user is working in, ignoring Swify.
+    ///
+    /// Frontmost wins when it is not us. Launching Swify, or opening the
+    /// command bar, makes Swify both frontmost and the menu-bar owner, so the
+    /// next chance is the topmost normal window underneath. Accessory apps
+    /// (notification banners) are skipped. `AXFocusedApplication` returns
+    /// `kAXErrorCannotComplete` on current macOS.
+    fn user_app() -> Option<crate::target_app::AppId> {
+        let pid = self_pid();
+        let workspace = NSWorkspace::sharedWorkspace();
+        let frontmost = workspace.frontmostApplication().as_deref().map(live_from);
+        let menu_owner = workspace
+            .menuBarOwningApplication()
+            .as_deref()
+            .map(live_from);
+        let windows = screen_windows();
+        let mut running = Vec::new();
+        let mut seen = HashSet::new();
+        for window in &windows {
+            if window.layer != 0 || window.owner_pid == pid || !seen.insert(window.owner_pid) {
+                continue;
+            }
+            if let Some(app) = lookup_pid(window.owner_pid) {
+                running.push(app);
+            }
+        }
+        for app in frontmost.iter().chain(menu_owner.iter()) {
+            if seen.insert(app.pid) {
+                running.push(app.clone());
+            }
+        }
+        let signals = crate::target_app::Signals {
+            self_pid: pid,
+            frontmost,
+            menu_owner,
+            windows: &windows,
+            running: &running,
+        };
+        match crate::target_app::resolve(None, &signals) {
+            crate::target_app::Resolve::App(app) => Some(app),
+            crate::target_app::Resolve::TargetGone | crate::target_app::Resolve::NoTarget => None,
+        }
+    }
+
+    /// Record the user's app before the command bar takes focus.
+    ///
+    /// If Swify is already frontmost (the app was just launched, or the bar is
+    /// reopened), the app behind Swify is recorded instead. Swify itself is
+    /// never stored.
+    ///
+    /// When Swify is still frontmost after the command bar hides, keep the prior
+    /// capture from `show_command_bar` — re-scanning would bind the overlay or a
+    /// random window under Swify instead of Safari.
+    pub fn remember_target_app() {
+        let workspace = NSWorkspace::sharedWorkspace();
+        if workspace
+            .frontmostApplication()
+            .as_deref()
+            .is_some_and(|app| app.processIdentifier() == self_pid())
+        {
+            return;
+        }
+        let Some(mut app) = user_app() else {
+            return;
+        };
+        if trusted() {
+            if let Ok((ax, _, _)) = ax_app(app.pid, String::new()) {
+                let title = main_window(ax.as_raw())
+                    .map(|item| attr_string(item.as_raw(), kAXTitleAttribute))
+                    .unwrap_or_default();
+                if !title.is_empty() {
+                    app.window_title = title;
+                }
+            }
+        }
+        let captured_at_ms = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|elapsed| elapsed.as_millis() as u64)
+            .unwrap_or(0);
+        crate::target_app::capture(app, captured_at_ms);
+    }
+
+    /// The app observation should read.
+    ///
+    /// A lesson-bound target wins over whatever is frontmost. If that process
+    /// has gone or its bundle id no longer matches, this fails explicitly
+    /// rather than substituting Swify or a different app.
+    fn resolve_subject(session_id: Option<&str>) -> Result<(AxRef, i32, String), AxAvailability> {
+        if let Some(target) = crate::target_app::active_for(session_id) {
+            let running = lookup_pid(target.app.pid).into_iter().collect::<Vec<_>>();
+            let signals = crate::target_app::Signals {
+                self_pid: self_pid(),
+                frontmost: None,
+                menu_owner: None,
+                windows: &[],
+                running: &running,
+            };
+            return match crate::target_app::resolve(Some(&target), &signals) {
+                crate::target_app::Resolve::App(app) => ax_app(app.pid, app.name),
+                crate::target_app::Resolve::TargetGone | crate::target_app::Resolve::NoTarget => {
+                    Err(AxAvailability::NoFrontmostWindow)
+                }
+            };
+        }
+
+        match user_app() {
+            Some(app) => ax_app(app.pid, app.name),
+            None => Err(AxAvailability::NoFrontmostWindow),
+        }
     }
 
     fn blank_snapshot(availability: AxAvailability) -> AxSnapshot {
@@ -377,10 +569,7 @@ mod imp {
     }
 
     /// Fraction of `(x, y, w, h)` that lies inside `clip`.
-    fn visible_fraction(
-        (x, y, w, h): (f64, f64, f64, f64),
-        clip: (f64, f64, f64, f64),
-    ) -> f64 {
+    fn visible_fraction((x, y, w, h): (f64, f64, f64, f64), clip: (f64, f64, f64, f64)) -> f64 {
         let area = w * h;
         if area <= 0.0 {
             return 0.0;
@@ -402,12 +591,17 @@ mod imp {
         out: Vec<AxElement>,
         visited: u32,
         truncated: bool,
+        started: Instant,
         /// Window rect used to reject unreachable elements.
         clip: (f64, f64, f64, f64),
     }
 
     impl Walker {
         fn walk(&mut self, el: AXUIElementRef, depth: u32, in_web_area: bool) {
+            if self.started.elapsed().as_secs_f64() * 1000.0 > MAX_WALK_MS {
+                self.truncated = true;
+                return;
+            }
             if self.visited >= MAX_NODES {
                 self.truncated = true;
                 return;
@@ -476,12 +670,13 @@ mod imp {
         unsafe { accessibility_sys::AXIsProcessTrustedWithOptions(opts.as_concrete_TypeRef()) }
     }
 
-    pub fn snapshot() -> AxSnapshot {
+    pub fn snapshot(session_id: Option<&str>) -> AxSnapshot {
         if !trusted() {
             return blank_snapshot(AxAvailability::PermissionDenied);
         }
-        let Some((app, pid, app_name)) = frontmost_app() else {
-            return blank_snapshot(AxAvailability::NoFrontmostWindow);
+        let (app, pid, app_name) = match resolve_subject(session_id) {
+            Ok(found) => found,
+            Err(availability) => return blank_snapshot(availability),
         };
 
         let started = Instant::now();
@@ -503,6 +698,7 @@ mod imp {
             out: Vec::new(),
             visited: 0,
             truncated: false,
+            started: started,
             clip: (0.0, 0.0, 0.0, 0.0),
         };
         let mut seen: HashSet<String> = HashSet::new();
@@ -549,12 +745,13 @@ mod imp {
         }
     }
 
-    pub fn focus() -> AxFocus {
+    pub fn focus(session_id: Option<&str>) -> AxFocus {
         if !trusted() {
             return blank_focus(AxAvailability::PermissionDenied);
         }
-        let Some((app, _pid, app_name)) = frontmost_app() else {
-            return blank_focus(AxAvailability::NoFrontmostWindow);
+        let (app, _pid, app_name) = match resolve_subject(session_id) {
+            Ok(found) => found,
+            Err(availability) => return blank_focus(availability),
         };
 
         let window_title = main_window(app.as_raw())
@@ -599,7 +796,9 @@ mod imp {
     pub fn request_permission() -> bool {
         false
     }
-    pub fn snapshot() -> AxSnapshot {
+    pub fn remember_target_app() {}
+
+    pub fn snapshot(_session_id: Option<&str>) -> AxSnapshot {
         AxSnapshot {
             availability: AxAvailability::Unsupported,
             app_name: String::new(),
@@ -614,7 +813,7 @@ mod imp {
             truncated: false,
         }
     }
-    pub fn focus() -> AxFocus {
+    pub fn focus(_session_id: Option<&str>) -> AxFocus {
         AxFocus {
             availability: AxAvailability::Unsupported,
             app_name: String::new(),
@@ -631,7 +830,11 @@ mod imp {
     }
 }
 
-pub use imp::{focus, snapshot, trusted};
+pub use imp::trusted;
+
+pub fn remember_target_app() {
+    imp::remember_target_app();
+}
 
 /// `"granted" | "denied" | "unsupported"`.
 pub fn permission_status() -> &'static str {
@@ -656,16 +859,41 @@ pub fn ax_request_permission() -> &'static str {
     permission_status()
 }
 
-/// Full element tree of the frontmost window. ~100 ms; call once per guidance step.
+/// Full element tree of the lesson's target app. ~100 ms; call once per guidance step.
 #[tauri::command]
-pub fn ax_snapshot() -> AxSnapshot {
-    snapshot()
+pub fn ax_snapshot(session_id: Option<String>) -> AxSnapshot {
+    imp::snapshot(session_id.as_deref())
 }
 
 /// Focused element only. Sub-millisecond; safe to sample while waiting for the user.
 #[tauri::command]
-pub fn ax_focus() -> AxFocus {
-    focus()
+pub fn ax_focus(session_id: Option<String>) -> AxFocus {
+    imp::focus(session_id.as_deref())
+}
+
+/// Bind the app captured before the command bar took focus to this session.
+#[tauri::command]
+pub fn bind_lesson_target(session_id: String) -> bool {
+    crate::target_app::begin_lesson(&session_id)
+}
+
+/// Re-capture the frontmost user app (command bar hidden), then bind it to the session.
+#[tauri::command]
+pub fn prepare_lesson_target(session_id: String) -> bool {
+    imp::remember_target_app();
+    crate::target_app::begin_lesson(&session_id)
+}
+
+/// Associate the bound target with the lesson that is about to observe it.
+#[tauri::command]
+pub fn attach_lesson_task(session_id: String, task_id: String) -> bool {
+    crate::target_app::attach_task(&session_id, &task_id)
+}
+
+/// Drop the binding so a later lesson cannot observe the previous app.
+#[tauri::command]
+pub fn release_lesson_target(session_id: String, task_id: Option<String>) {
+    crate::target_app::end_lesson(&session_id, task_id.as_deref());
 }
 
 #[cfg(test)]
@@ -717,6 +945,9 @@ mod tests {
 
     #[test]
     fn unknown_window_bounds_do_not_filter() {
-        assert_eq!(visible_fraction((10.0, 10.0, 10.0, 10.0), (0.0, 0.0, 0.0, 0.0)), 1.0);
+        assert_eq!(
+            visible_fraction((10.0, 10.0, 10.0, 10.0), (0.0, 0.0, 0.0, 0.0)),
+            1.0
+        );
     }
 }

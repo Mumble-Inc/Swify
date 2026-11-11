@@ -64,13 +64,21 @@ function axUsable(ax: AxSnapshot): boolean {
 
 export async function takeSnapshot(
   forStepId: string | null,
-  opts?: { needFrame?: boolean },
+  opts?: { needFrame?: boolean; sessionId?: string | null },
 ): Promise<ObservationPayload> {
+  const sessionId = opts?.sessionId ?? null;
   const [ax, focus, display] = await Promise.all([
-    axSnapshot(),
-    axFocus(),
+    axSnapshot(sessionId),
+    axFocus(sessionId),
     currentDisplay(),
   ]);
+
+  if (ax.availability === "permission_denied") {
+    throw new CaptureError(
+      "failed",
+      "I need Accessibility access to see your app. Turn on Swify in System Settings → Privacy & Security → Accessibility, then try again.",
+    );
+  }
 
   const needFrame = Boolean(opts?.needFrame) || !axUsable(ax);
   let frame: CapturedFrame | undefined;
@@ -95,8 +103,12 @@ export async function takeSnapshot(
 
 export async function takeFocusReading(
   forStepId: string | null,
+  sessionId?: string | null,
 ): Promise<ObservationPayload> {
-  const [focus, display] = await Promise.all([axFocus(), currentDisplay()]);
+  const [focus, display] = await Promise.all([
+    axFocus(sessionId),
+    currentDisplay(),
+  ]);
   return {
     observation_id: nextId(),
     for_step_id: forStepId,
@@ -132,6 +144,7 @@ export type FocusWatcher = {
 export function watchFocus(
   currentStep: () => string | null,
   onChange: (payload: ObservationPayload) => void,
+  sessionId: () => string | null = () => null,
 ): FocusWatcher {
   let stopped = false;
   let lastSignature = "";
@@ -140,7 +153,7 @@ export function watchFocus(
   const tick = async () => {
     if (stopped) return;
     try {
-      const focus = await axFocus();
+      const focus = await axFocus(sessionId());
       const signature = `${currentStep() ?? ""}|${focusSignature(focus)}`;
       if (signature !== lastSignature) {
         lastSignature = signature;

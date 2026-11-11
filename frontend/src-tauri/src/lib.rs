@@ -8,6 +8,7 @@ mod accessibility;
 mod backend;
 mod capture;
 mod permissions;
+mod target_app;
 mod windows;
 
 use tauri::Manager;
@@ -34,6 +35,10 @@ pub fn run() {
             accessibility::ax_request_permission,
             accessibility::ax_snapshot,
             accessibility::ax_focus,
+            accessibility::bind_lesson_target,
+            accessibility::prepare_lesson_target,
+            accessibility::attach_lesson_task,
+            accessibility::release_lesson_target,
             capture::capture_display,
             permissions::permission_report,
             permissions::request_screen_recording,
@@ -43,6 +48,7 @@ pub fn run() {
             windows::sync_overlay,
             windows::hide_overlay,
             backend::backend_url,
+            backend::expected_backend_build_id,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Swify")

@@ -20,6 +20,11 @@ from tests.conftest import (
 
 GOAL = "use google to find information"
 
+STEP_ADDR_FOCUS = "reach-search-engine-focus-address"
+STEP_NAV_GOOGLE = "reach-search-engine-navigate"
+STEP_SEARCH_FOCUS = "focus-search-input"
+STEP_SUBMIT_SEARCH = "submit-search"
+
 
 class RecordingWs(ConnectionManager):
     """Captures broadcasts so tests can assert on the event stream."""
@@ -51,19 +56,19 @@ def google_search_box():
     )
 
 
-async def start(service: LifecycleService, obs=None):
+async def start(service: LifecycleService, obs=None, *, goal: str = GOAL):
     session = service.create_session()
-    return await service.start_lesson(session, GOAL, obs or observation())
+    return await service.start_lesson(session, goal, obs or observation())
 
 
 class TestLessonStart:
     async def test_plans_navigation_then_search_when_not_on_google(self, service):
         task = await start(service)
         assert [s.spec.id for s in task.steps] == [
-            "focus-address-bar",
-            "navigate-to-google",
-            "focus-search-box",
-            "run-search",
+            STEP_ADDR_FOCUS,
+            STEP_NAV_GOOGLE,
+            STEP_SEARCH_FOCUS,
+            STEP_SUBMIT_SEARCH,
         ]
 
     async def test_focusing_the_address_bar_advances_only_its_own_step(
@@ -76,14 +81,13 @@ class TestLessonStart:
             task.task_id,
             observation(
                 observation_id="o2",
-                for_step_id="focus-address-bar",
                 focus=focus_on(SAFARI_ADDRESS_BAR),
             ),
         )
         assert [e["payload"]["step_id"] for e in ws.of_type("step_completed")] == [
-            "focus-address-bar"
+            STEP_ADDR_FOCUS
         ]
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
 
     async def test_plan_and_verifier_agree_when_the_title_shows_google(self, service):
         # The address bar is mid-edit, so its value is not a URL; the title is the
@@ -91,7 +95,7 @@ class TestLessonStart:
         # navigation step would be planned and then pass instantly.
         editing = safari_snapshot(url="goog", window_title="Google")
         task = await start(service, observation(editing))
-        assert "navigate-to-google" not in [s.spec.id for s in task.steps]
+        assert STEP_NAV_GOOGLE not in [s.spec.id for s in task.steps]
 
     async def test_skips_navigation_when_already_on_google(self, service):
         obs = observation(
@@ -102,7 +106,7 @@ class TestLessonStart:
             )
         )
         task = await start(service, obs)
-        assert [s.spec.id for s in task.steps] == ["focus-search-box", "run-search"]
+        assert [s.spec.id for s in task.steps] == [STEP_SEARCH_FOCUS, STEP_SUBMIT_SEARCH]
 
     async def test_first_step_is_guided_and_waiting(self, service, ws):
         task = await start(service)
@@ -110,7 +114,7 @@ class TestLessonStart:
         guides = ws.of_type("guide")
         assert len(guides) == 1
         payload = guides[0]["payload"]
-        assert payload["step_id"] == "focus-address-bar"
+        assert payload["step_id"] == STEP_ADDR_FOCUS
         assert payload["instruction"] == "Click the address bar"
         assert payload["target"] == {"x": 460, "y": 55, "width": 541, "height": 31}
         assert payload["target_found"] is True
@@ -141,7 +145,7 @@ class TestExactlyOnceAdvancement:
 
         assert len(ws.of_type("step_completed")) == 1
         assert task.steps[0].status == StepStatus.COMPLETED
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
 
     async def test_repeating_the_same_observation_does_not_advance_twice(
         self, service, ws
@@ -156,10 +160,10 @@ class TestExactlyOnceAdvancement:
         completed = [
             e
             for e in ws.of_type("step_completed")
-            if e["payload"]["step_id"] == "focus-address-bar"
+            if e["payload"]["step_id"] == STEP_ADDR_FOCUS
         ]
         assert len(completed) == 1
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
 
     async def test_concurrent_observations_advance_once(self, service, ws):
         import asyncio
@@ -175,7 +179,7 @@ class TestExactlyOnceAdvancement:
         completed = [
             e
             for e in ws.of_type("step_completed")
-            if e["payload"]["step_id"] == "focus-address-bar"
+            if e["payload"]["step_id"] == STEP_ADDR_FOCUS
         ]
         assert len(completed) == 1
 
@@ -196,7 +200,7 @@ class TestExactlyOnceAdvancement:
         completed = [
             e
             for e in ws.of_type("step_completed")
-            if e["payload"]["step_id"] == "focus-address-bar"
+            if e["payload"]["step_id"] == STEP_ADDR_FOCUS
         ]
         assert len(completed) == 1
 
@@ -212,14 +216,14 @@ class TestExactlyOnceAdvancement:
                 focus=focus_on(SAFARI_ADDRESS_BAR),
             ),
         )
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
         requests = ws.of_type("observation_request")
         assert requests, "a focus-only poll must not reuse the previous page's tree"
-        assert requests[-1]["payload"]["step_id"] == "navigate-to-google"
+        assert requests[-1]["payload"]["step_id"] == STEP_NAV_GOOGLE
         nav_guides = [
             g
             for g in ws.of_type("guide")
-            if g["payload"]["step_id"] == "navigate-to-google"
+            if g["payload"]["step_id"] == STEP_NAV_GOOGLE
         ]
         assert nav_guides == []
 
@@ -230,13 +234,13 @@ class TestStaleObservations:
         # A reading the client took while still showing a later step.
         stale = observation(
             observation_id="stale",
-            for_step_id="run-search",
+            for_step_id=STEP_SUBMIT_SEARCH,
             focus=focus_on(SAFARI_ADDRESS_BAR),
         )
         await service.submit_observation(task.task_id, stale)
 
         assert ws.of_type("step_completed") == []
-        assert task.current.spec.id == "focus-address-bar"
+        assert task.current.spec.id == STEP_ADDR_FOCUS
 
     async def test_untagged_observation_is_accepted(self, service, ws):
         # The reading submitted with the goal has no step to tag.
@@ -245,7 +249,7 @@ class TestStaleObservations:
             task.task_id,
             observation(observation_id="o2", focus=focus_on(SAFARI_ADDRESS_BAR)),
         )
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
 
     async def test_evidence_in_flight_across_an_advance_is_discarded(self, service, ws):
         task = await start(service)
@@ -253,11 +257,11 @@ class TestStaleObservations:
             task.task_id,
             observation(
                 observation_id="o2",
-                for_step_id="focus-address-bar",
+                for_step_id=STEP_ADDR_FOCUS,
                 focus=focus_on(SAFARI_ADDRESS_BAR),
             ),
         )
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
 
         # A second reading for step 1 that was already in flight when it advanced.
         before = len(ws.of_type("step_completed"))
@@ -265,12 +269,58 @@ class TestStaleObservations:
             task.task_id,
             observation(
                 observation_id="o3",
-                for_step_id="focus-address-bar",
+                for_step_id=STEP_ADDR_FOCUS,
                 focus=focus_on(SAFARI_ADDRESS_BAR),
             ),
         )
         assert len(ws.of_type("step_completed")) == before
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
+
+    async def test_snapshot_tagged_for_observation_request_step_is_accepted(
+        self, service, ws
+    ):
+        task = await start(service)
+        # Focus polls carry no usable AX tree; step 2 needs a fresh snapshot.
+        focus_only = observation(
+            AxSnapshot(availability=AxAvailability.OK, app_name="Safari", pid=656, elements=[]),
+            observation_id="o2",
+            focus=focus_on(SAFARI_ADDRESS_BAR),
+        )
+        await service.submit_observation(task.task_id, focus_only)
+        assert len(ws.of_type("step_completed")) == 1
+        assert task.current.spec.id == STEP_NAV_GOOGLE
+        assert ws.of_type("observation_request")[-1]["payload"]["step_id"] == (
+            STEP_NAV_GOOGLE
+        )
+
+        google = safari_snapshot(
+            url="https://www.google.com/",
+            window_title="Google",
+            extra=[google_search_box()],
+        )
+        await service.submit_observation(
+            task.task_id,
+            observation(
+                google,
+                observation_id="o3",
+                for_step_id=STEP_NAV_GOOGLE,
+            ),
+        )
+        nav_guides = [
+            g
+            for g in ws.of_type("guide")
+            if g["payload"]["step_id"] == STEP_NAV_GOOGLE
+        ]
+        assert nav_guides, "step-2 guide must follow a correctly tagged snapshot"
+
+        stale = observation(
+            google,
+            observation_id="o3-stale",
+            for_step_id=STEP_ADDR_FOCUS,
+        )
+        before = len(ws.of_type("step_completed"))
+        await service.submit_observation(task.task_id, stale)
+        assert len(ws.of_type("step_completed")) == before
 
     async def test_evidence_for_a_previous_step_does_not_advance_the_new_one(
         self, service, ws
@@ -281,7 +331,7 @@ class TestStaleObservations:
             task.task_id,
             observation(observation_id="o2", focus=focus_on(SAFARI_ADDRESS_BAR)),
         )
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
 
         # The same address-bar focus must not satisfy "go to Google", whose
         # requirement is a page title.
@@ -289,7 +339,7 @@ class TestStaleObservations:
             task.task_id,
             observation(observation_id="o3", focus=focus_on(SAFARI_ADDRESS_BAR)),
         )
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
 
     async def test_task_ignores_observations_after_completion(self, service, ws):
         obs = observation(
@@ -329,6 +379,66 @@ class TestStaleObservations:
         assert len(ws.events) == before, "a completed task must not emit further events"
 
 
+class TestSearchQueryMismatch:
+    async def test_wrong_query_does_not_complete_or_advance(self, service, ws):
+        google = safari_snapshot(
+            url="https://www.google.com/",
+            window_title="Google",
+            extra=[google_search_box()],
+        )
+        task = await start(
+            service,
+            observation(google),
+            goal="Search for beginner Swift tutorials",
+        )
+        # Skip to STEP_SUBMIT_SEARCH: focus address, navigate, focus search box.
+        await service.submit_observation(
+            task.task_id,
+            observation(observation_id="o2", focus=focus_on(SAFARI_ADDRESS_BAR)),
+        )
+        await service.submit_observation(
+            task.task_id,
+            observation(google, observation_id="o3", focus=focus_nowhere(window_title="Google")),
+        )
+        await service.submit_observation(
+            task.task_id,
+            observation(
+                google,
+                observation_id="o4",
+                focus=focus_on(google_search_box(), window_title="Google"),
+            ),
+        )
+        assert task.current.spec.id == STEP_SUBMIT_SEARCH
+        before_completed = len(ws.of_type("step_completed"))
+
+        await service.submit_observation(
+            task.task_id,
+            observation(
+                observation_id="o5",
+                focus=focus_nowhere(window_title="cute puppy pictures - Google Search"),
+            ),
+        )
+        assert task.current.spec.id == STEP_SUBMIT_SEARCH
+        assert task.phase != TaskPhase.COMPLETED
+        assert len(ws.of_type("step_completed")) == before_completed
+        assert len(ws.of_type("task_completed")) == 0
+        recovery = [
+            g for g in ws.of_type("guide") if "doesn't match" in g["payload"]["instruction"].lower()
+        ]
+        assert recovery, "user should get recovery guidance"
+
+        await service.submit_observation(
+            task.task_id,
+            observation(
+                observation_id="o6",
+                focus=focus_nowhere(
+                    window_title="beginner Swift tutorials - Google Search"
+                ),
+            ),
+        )
+        assert task.phase == TaskPhase.COMPLETED
+
+
 class TestFullGoogleFlow:
     async def test_walks_every_step_to_completion(self, service, ws):
         task = await start(service)
@@ -338,7 +448,7 @@ class TestFullGoogleFlow:
             task.task_id,
             observation(observation_id="o2", focus=focus_on(SAFARI_ADDRESS_BAR)),
         )
-        assert task.current.spec.id == "navigate-to-google"
+        assert task.current.spec.id == STEP_NAV_GOOGLE
 
         # 2. Type google.com and press Return; the page title becomes "Google".
         google = safari_snapshot(
@@ -350,7 +460,7 @@ class TestFullGoogleFlow:
             task.task_id,
             observation(google, observation_id="o3", focus=focus_nowhere(window_title="Google")),
         )
-        assert task.current.spec.id == "focus-search-box"
+        assert task.current.spec.id == STEP_SEARCH_FOCUS
 
         # The new step is grounded against the Google page, not the old frame.
         guide = ws.of_type("guide")[-1]["payload"]
@@ -365,7 +475,7 @@ class TestFullGoogleFlow:
                 focus=focus_on(google_search_box(), window_title="Google"),
             ),
         )
-        assert task.current.spec.id == "run-search"
+        assert task.current.spec.id == STEP_SUBMIT_SEARCH
 
         # 4. Type a query and press Return.
         await service.submit_observation(
@@ -406,10 +516,10 @@ class TestFullGoogleFlow:
 
         step_ids = [e["payload"]["step_id"] for e in ws.of_type("step_completed")]
         assert step_ids == [
-            "focus-address-bar",
-            "navigate-to-google",
-            "focus-search-box",
-            "run-search",
+            STEP_ADDR_FOCUS,
+            STEP_NAV_GOOGLE,
+            STEP_SEARCH_FOCUS,
+            STEP_SUBMIT_SEARCH,
         ]
 
 

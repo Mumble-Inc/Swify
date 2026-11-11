@@ -132,12 +132,15 @@ Both are first-class product states. The command bar offers recovery (open Syste
 ## Tests
 
 ```sh
+./scripts/e2e-smoke.sh          # backend pytest + live HTTP lesson smoke
+./scripts/e2e-smoke.sh --all    # above + frontend npm test + cargo test
+
 cd backend && pytest
 cd frontend && npm test
 cd frontend/src-tauri && cargo test
 ```
 
-Backend: lifecycle, planner, grounding, verification, coordinates, API. Frontend: coordinate and placement unit tests.
+Backend: lifecycle, planner, grounding, verification, coordinates, API. Frontend: coordinate and placement unit tests. The smoke script starts a temporary uvicorn on `18767` (override with `SWIFY_SMOKE_PORT`) and asserts an IRCTC-on-Safari lesson reaches guidance without the old Safari rejection copy.
 
 ## Known constraints
 

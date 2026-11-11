@@ -47,6 +47,8 @@ export type TaskState = {
   current_step_id: string | null;
   failure: string;
   steps: StepSummary[];
+  /** Present when the server has already grounded step one (REST fallback for WS). */
+  current_guide?: Guide | null;
 };
 
 /** A `guide` event: what to highlight and what to say. */
@@ -72,7 +74,7 @@ export type Guide = {
 export type VerificationEvent = {
   step_id: string;
   observation_id: string;
-  outcome: "passed" | "pending" | "failed";
+  outcome: "passed" | "pending" | "mismatch" | "uncertain" | "failed";
   evidence: string[];
 };
 
