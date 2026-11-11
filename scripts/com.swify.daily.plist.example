@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.swify.daily-contribution</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>/Users/saividyutc/Swify/scripts/daily-contribution.sh</string>
+  </array>
+  <!-- Every day at 10:15 local time -->
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>10</integer>
+    <key>Minute</key>
+    <integer>15</integer>
+  </dict>
+  <key>WorkingDirectory</key>
+  <string>/Users/saividyutc/Swify</string>
+  <key>StandardOutPath</key>
+  <string>/Users/saividyutc/.swify/daily-contribution.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/saividyutc/.swify/daily-contribution.log</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>SWIFY_CONTRIBUTION_BRANCH</key>
+    <string>main</string>
+    <key>PATH</key>
+    <string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+</dict>
+</plist>

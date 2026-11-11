@@ -1,0 +1,33 @@
+# Optional cloud schedule. Commits from GITHUB_TOKEN often do NOT appear on your
+# personal contribution graph — prefer scripts/daily-contribution.sh on your Mac.
+name: Daily health record
+
+on:
+  schedule:
+  - cron: '15 4 * * *' # 09:45 IST
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install backend deps
+        run: |
+          cd backend
+          python -m pip install -e '.[dev]' --quiet
+      - name: Record and commit
+        env:
+          SWIFY_CONTRIBUTION_BRANCH: ${{ github.ref_name }}
+        run: |
+          chmod +x scripts/daily-contribution.sh
+          ./scripts/daily-contribution.sh || true
+      - name: Push
+        run: |
+          git push origin HEAD || echo "Nothing to push or push denied"
