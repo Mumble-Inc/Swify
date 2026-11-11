@@ -1,8 +1,8 @@
 # Producer tag audio
 
-Optional: add **`sai-producer-tag.m4a`** (or `.mp3` / `.wav`) here.
+Shipped tag: **`sai-producer-tag.m4a`** (from your FL Studio `prodtag.m4a`).
 
-When present, `git push` plays that file. Otherwise macOS **say** speaks: “Sai got that dope”.
+Fallback: `~/Documents/Image-Line/FL Studio/Projects/prodtag.m4a`, then macOS **say**.
 
 Install hooks from repo root:
 
